@@ -1169,12 +1169,12 @@ function openRpEditor(kind, item) {
   $('#charEditTitle').textContent = item
     ? 'Modifier : ' + item.name
     : (kind === 'chars' ? 'Nouveau personnage' : 'Nouvelle persona (vous)');
-  $('#cfName').value = char ? char.name : '';
-  $('#cfEmoji').value = char ? char.emoji || '' : '';
-  $('#cfColor').value = char ? char.color || '#8b7cf7' : '#8b7cf7';
-  $('#cfUniverse').value = char ? char.universe || '' : '';
-  $('#cfDesc').value = char ? char.description || '' : '';
-  $('#cfPers').value = char ? char.personality || '' : '';
+  $('#cfName').value = item ? item.name : '';
+  $('#cfEmoji').value = item ? item.emoji || '' : '';
+  $('#cfColor').value = item ? item.color || '#8b7cf7' : '#8b7cf7';
+  $('#cfUniverse').value = item ? item.universe || '' : '';
+  $('#cfDesc').value = item ? item.description || '' : '';
+  $('#cfPers').value = item ? item.personality || '' : '';
   $('#cfGreet').value = item ? item.greeting || '' : '';
   $('#charEditModal').showModal();
 }
