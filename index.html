@@ -711,7 +711,7 @@ function systemPrompt(chat, searchResults) {
 function buildMessages(chat, opts) {
   opts = opts || {};
   const sys = systemPrompt(chat, opts.searchResults);
-  const API_LIMIT = 15500;
+  const API_LIMIT = 11000;
   let budget = API_LIMIT - sys.length - 200;
   if (budget < 1200) budget = 1200;
   let hist = chat.messages.filter(m => !m.error && m.content && m.id !== opts.excludeId);
@@ -731,7 +731,7 @@ function buildMessages(chat, opts) {
 /* ---------------- mémoire longue (compression silencieuse) ---------------- */
 async function maybeSummarize(chat) {
   const total = chat.messages.reduce((a, m) => a + (m.content || '').length, 0);
-  if (total < 16000 || chat.summarizing) return;
+  if (total < 14000 || chat.summarizing) return;
   chat.summarizing = true;
   try {
     const parts = [];
@@ -739,8 +739,8 @@ async function maybeSummarize(chat) {
     for (let i = chat.messages.length - 1; i >= 0; i--) {
       const m = chat.messages[i];
       if (!m.content) continue;
-      const piece = (m.role === 'user' ? 'Utilisateur : ' : 'ASTRA : ') + m.content.slice(0, 2000) + '\n\n';
-      if (acc + piece.length > 11000) break;
+      const piece = (m.role === 'user' ? 'Utilisateur : ' : 'ASTRA : ') + m.content.slice(0, 1500) + '\n\n';
+      if (acc + piece.length > 8000) break;
       acc += piece.length;
       parts.unshift(piece);
     }
