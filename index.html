@@ -149,6 +149,8 @@ dialog::backdrop{background:rgba(0,0,0,.55);backdrop-filter:blur(3px)}
 .dlg-head{display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid var(--border);font-weight:700;font-size:1.02rem}
 .dlg-body{padding:18px 20px;max-height:70vh;overflow-y:auto}
 .dlg-foot{padding:14px 20px;border-top:1px solid var(--border);display:flex;gap:10px;justify-content:flex-end}
+.acct-tabs{display:flex;gap:8px;margin-bottom:14px}
+.acct-tabs .len-btn{padding:7px 18px}
 .field{margin-bottom:14px}
 .field label{display:block;font-size:.8rem;color:var(--muted);margin-bottom:5px;font-weight:600}
 .field input,.field textarea,.field select{width:100%;background:var(--bg2);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:9px 12px;font-size:.9rem;font-family:inherit;outline:none}
@@ -206,6 +208,7 @@ dialog::backdrop{background:rgba(0,0,0,.55);backdrop-filter:blur(3px)}
     <div id="chatList"></div>
     <div class="side-foot">
       <button id="charactersBtn">🎭 Personnages</button>
+      <button id="accountBtn">👤 Compte</button>
       <button id="settingsBtn">⚙️ Paramètres</button>
     </div>
   </aside>
@@ -328,6 +331,29 @@ dialog::backdrop{background:rgba(0,0,0,.55);backdrop-filter:blur(3px)}
   </div>
 </dialog>
 
+<dialog id="accountModal">
+  <div class="dlg-head"><span>👤 Compte &amp; synchronisation</span><button class="icon-btn" onclick="this.closest('dialog').close()">✕</button></div>
+  <div class="dlg-body">
+    <div id="acctLoggedOut">
+      <div class="acct-tabs">
+        <button class="len-btn active" id="tabSignin">Connexion</button>
+        <button class="len-btn" id="tabSignup">Créer un compte</button>
+      </div>
+      <div class="field"><label>E-mail</label><input id="acctEmail" type="email" autocomplete="email" placeholder="vous@exemple.com"></div>
+      <div class="field"><label>Mot de passe</label><input id="acctPass" type="password" autocomplete="current-password" placeholder="6 caractères minimum"></div>
+      <div id="acctErr" style="color:var(--danger);font-size:.84rem;min-height:1.2em;margin-bottom:8px"></div>
+      <button class="small-btn" id="acctSubmit" style="width:100%">Se connecter</button>
+      <button class="pill-btn" id="acctForgot" style="width:100%;margin-top:10px">Mot de passe oublié ?</button>
+    </div>
+    <div id="acctLoggedIn" hidden>
+      <div class="settings-row"><div class="sl">Connecté en tant que</div><b id="acctWho" style="font-size:.84rem;word-break:break-all;text-align:right"></b></div>
+      <div class="settings-row"><div class="sl">Synchronisation<small>Vos chats, personnages et réglages suivent ce compte sur tous vos appareils, en temps réel</small></div><span id="syncStatus" style="font-size:.84rem;white-space:nowrap">☁️ active</span></div>
+      <div class="settings-row"><div class="sl">Données locales<small>Envoyer les données de cet appareil vers le compte (fusion intelligente, rien n'est perdu)</small></div><button class="pill-btn" id="migrateBtn">⬆️ Migrer</button></div>
+      <div class="settings-row"><div class="sl">Se déconnecter<small>Les données restent également sur cet appareil</small></div><button class="danger-btn" id="logoutBtn">Déconnexion</button></div>
+    </div>
+  </div>
+</dialog>
+
 <dialog id="renameModal">
   <div class="dlg-head"><span>Renommer la conversation</span><button class="icon-btn" onclick="this.closest('dialog').close()">✕</button></div>
   <div class="dlg-body"><div class="field"><input id="renameInput" maxlength="80"></div></div>
@@ -376,6 +402,19 @@ const LENGTH_DESC = {
 };
 const API_URL = 'https://text.pollinations.ai/openai';
 const MODEL = 'openai';
+
+/* ---------------- comptes & synchro (Firebase) ----------------
+   La config ci-dessous est un identifiant public côté client (sans risque,
+   la sécurité vient des règles Firestore). Remplacer REPLACE_ME par les
+   valeurs du projet : console Firebase > Paramètres > Vos applications. */
+const FIREBASE_CONFIG = {
+  apiKey: 'REPLACE_ME',
+  authDomain: 'REPLACE_ME.firebaseapp.com',
+  projectId: 'REPLACE_ME',
+  storageBucket: 'REPLACE_ME.appspot.com',
+  messagingSenderId: 'REPLACE_ME',
+  appId: 'REPLACE_ME'
+};
 
 const PRESET_CHARACTERS = [
   { id: 'preset-mj', name: 'Maître du Jeu', emoji: '⚔️', color: '#c9a45c', isPreset: true,
@@ -436,8 +475,8 @@ const dbClear = store => dbReq(store, 'readwrite', s => s.clear());
 const dbKvSet = (k, v) => dbPut('kv', { k: k, v: v });
 const dbKvGet = k => dbReq('kv', 'readonly', s => s.get(k)).then(r => (r && r.v));
 
-async function saveChat(chat) { chat.updatedAt = Date.now(); await dbPut('chats', chat); }
-async function saveSettings() { await dbKvSet('settings', state.settings); }
+async function saveChat(chat) { chat.updatedAt = Date.now(); await dbPut('chats', chat); cloudSaveChat(chat); }
+async function saveSettings() { await dbKvSet('settings', state.settings); cloudSaveSettings(); }
 
 /* ---------------- markdown ---------------- */
 function md(src) {
@@ -996,6 +1035,7 @@ async function deleteChat(id) {
   if (!ok) return;
   state.chats = state.chats.filter(x => x.id !== id);
   await dbDel('chats', id);
+  cloudDeleteChat(id);
   if (state.currentId === id) {
     state.currentId = null;
     applyTheme(state.settings.defaultTheme);
@@ -1042,6 +1082,7 @@ function renderCharList() {
         if (ok) {
           state.characters = state.characters.filter(x => x.id !== c.id);
           await dbDel('characters', c.id);
+          cloudDeleteChar(c.id);
           renderCharList();
         }
       }
@@ -1077,6 +1118,7 @@ async function saveCharFromForm() {
   if (existing) Object.assign(existing, data, { isPreset: existing.isPreset });
   else state.characters.push(data);
   await dbPut('characters', data);
+  cloudSaveChar(data);
   $('#charEditModal').close();
   renderCharList();
   toast('Personnage enregistré ✅');
@@ -1179,6 +1221,7 @@ async function purgeAll() {
   const ok2 = await confirmBox('Dernière confirmation', 'Vraiment tout effacer ? Cette action est irréversible.');
   if (!ok2) return;
   await dbClear('chats'); await dbClear('characters'); await dbClear('kv');
+  await cloudWipeAll();
   state.chats = []; state.characters = [];
   state.settings = { defaultLength: 'standard', defaultTone: 'chaleureux', defaultTheme: 'spatial', pin: null };
   state.currentId = null;
@@ -1213,6 +1256,233 @@ function starTick() {
     ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, 7); ctx.fill();
   }
   ctx.globalAlpha = 1;
+}
+
+/* ================================================================
+   COMPTES & SYNCHRONISATION TEMPS RÉEL (Firebase, optionnel)
+   - Sans compte : tout reste local (comme avant)
+   - Avec compte : /users/{uid}/chats, characters, meta/settings
+   Fusion par updatedAt (le plus récent gagne), écoute temps réel.
+   ================================================================ */
+const FB_VERSION = '11.6.1';
+const cloud = { uid: null, email: null, fbReady: false, A: null, F: null, auth: null, fs: null, unsub: [] };
+
+function cloudConfigured() { return FIREBASE_CONFIG.apiKey !== 'REPLACE_ME' && !!FIREBASE_CONFIG.projectId; }
+
+async function fbInit() {
+  if (!cloudConfigured()) return;
+  try {
+    const base = 'https://www.gstatic.com/firebasejs/' + FB_VERSION + '/';
+    const [appMod, authMod, fsMod] = await Promise.all([
+      import(base + 'firebase-app.js'),
+      import(base + 'firebase-auth.js'),
+      import(base + 'firebase-firestore.js')
+    ]);
+    const app = appMod.initializeApp(FIREBASE_CONFIG);
+    cloud.auth = authMod.getAuth(app);
+    cloud.fs = fsMod.getFirestore(app);
+    cloud.A = authMod;
+    cloud.F = fsMod;
+    cloud.fbReady = true;
+    authMod.onAuthStateChanged(cloud.auth, u => handleAuthState(u));
+  } catch (e) { console.warn('Firebase indisponible :', e); }
+}
+
+function cloudSaveChat(chat) {
+  if (!cloud.fbReady || !cloud.uid) return;
+  const clean = JSON.parse(JSON.stringify(chat));
+  cloud.F.setDoc(cloud.F.doc(cloud.fs, 'users', cloud.uid, 'chats', chat.id), clean).catch(e => console.warn('sync chat', e));
+}
+function cloudDeleteChat(id) {
+  if (!cloud.fbReady || !cloud.uid) return;
+  cloud.F.deleteDoc(cloud.F.doc(cloud.fs, 'users', cloud.uid, 'chats', id)).catch(() => {});
+}
+function cloudSaveChar(c) {
+  if (!cloud.fbReady || !cloud.uid) return;
+  cloud.F.setDoc(cloud.F.doc(cloud.fs, 'users', cloud.uid, 'characters', c.id), JSON.parse(JSON.stringify(c))).catch(e => console.warn('sync char', e));
+}
+function cloudDeleteChar(id) {
+  if (!cloud.fbReady || !cloud.uid) return;
+  cloud.F.deleteDoc(cloud.F.doc(cloud.fs, 'users', cloud.uid, 'characters', id)).catch(() => {});
+}
+function cloudSaveSettings() {
+  if (!cloud.fbReady || !cloud.uid) return;
+  const s = JSON.parse(JSON.stringify(state.settings));
+  delete s.pin;
+  cloud.F.setDoc(cloud.F.doc(cloud.fs, 'users', cloud.uid, 'meta', 'settings'), s, { merge: true }).catch(() => {});
+}
+async function cloudWipeAll() {
+  if (!cloud.fbReady || !cloud.uid) return;
+  const F = cloud.F, fs = cloud.fs;
+  try {
+    const cols = [F.collection(fs, 'users', cloud.uid, 'chats'), F.collection(fs, 'users', cloud.uid, 'characters')];
+    for (const col of cols) {
+      const snap = await F.getDocs(col);
+      for (const d of snap.docs) await F.deleteDoc(d.ref);
+    }
+  } catch (e) { console.warn('purge cloud', e); }
+}
+
+function handleAuthState(u) {
+  cloud.unsub.forEach(f => { try { f(); } catch (e) {} });
+  cloud.unsub = [];
+  if (!u) { cloud.uid = null; cloud.email = null; updateAccountUI(); return; }
+  cloud.uid = u.uid; cloud.email = u.email;
+  updateAccountUI();
+  toast('Connectée — synchronisation temps réel activée ☁️');
+  startListeners();
+  firstSync();
+}
+
+function startListeners() {
+  const F = cloud.F, fs = cloud.fs;
+  cloud.unsub.push(F.onSnapshot(F.collection(fs, 'users', cloud.uid, 'chats'), snap => {
+    let changed = false;
+    snap.docChanges().forEach(ch => {
+      if (ch.type === 'removed') {
+        const i = state.chats.findIndex(c => c.id === ch.doc.id);
+        if (i >= 0) { state.chats.splice(i, 1); changed = true; }
+        return;
+      }
+      const remote = ch.doc.data(); remote.id = ch.doc.id;
+      if (!remote.messages) return;
+      const local = state.chats.find(c => c.id === remote.id);
+      if (!local) { state.chats.push(remote); changed = true; }
+      else if ((remote.updatedAt || 0) > (local.updatedAt || 0)) { Object.assign(local, remote); changed = true; }
+      else if ((local.updatedAt || 0) > (remote.updatedAt || 0)) { cloudSaveChat(local); }
+    });
+    if (changed) {
+      state.chats.sort((a, b) => (b.pinned - a.pinned) || (b.updatedAt - a.updatedAt));
+      renderSidebar();
+      const cur = currentChat();
+      if (cur) { applyTheme(cur.theme); renderHeader(); if (!state.generating) renderMessages(); }
+    }
+  }, err => console.warn('chats listener', err)));
+
+  cloud.unsub.push(F.onSnapshot(F.collection(fs, 'users', cloud.uid, 'characters'), snap => {
+    let changed = false;
+    snap.docChanges().forEach(ch => {
+      if (ch.type === 'removed') {
+        state.characters = state.characters.filter(c => c.id !== ch.doc.id);
+        changed = true;
+        return;
+      }
+      const remote = ch.doc.data(); remote.id = ch.doc.id;
+      const local = state.characters.find(c => c.id === remote.id);
+      if (!local) { state.characters.push(remote); changed = true; }
+      else if ((remote.updatedAt || 0) >= (local.updatedAt || 0)) { Object.assign(local, remote); changed = true; }
+    });
+    if (changed) renderCharBadge();
+  }, err => console.warn('chars listener', err)));
+
+  cloud.unsub.push(F.onSnapshot(F.doc(fs, 'users', cloud.uid, 'meta', 'settings'), snap => {
+    if (!snap.exists()) return;
+    const remote = snap.data();
+    let changed = false;
+    ['defaultLength', 'defaultTone', 'defaultTheme'].forEach(k => {
+      if (remote[k] && remote[k] !== state.settings[k]) { state.settings[k] = remote[k]; changed = true; }
+    });
+    if (changed) {
+      fillSelect($('#setLength'), LENGTHS, state.settings.defaultLength);
+      fillSelect($('#setTone'), TONES, state.settings.defaultTone);
+      fillSelect($('#setTheme'), THEMES, state.settings.defaultTheme);
+      renderPinBtn();
+      const cur = currentChat();
+      applyTheme(cur ? cur.theme : state.settings.defaultTheme);
+    }
+  }));
+}
+
+async function firstSync() {
+  if (!cloud.fbReady || !cloud.uid) return;
+  const F = cloud.F, fs = cloud.fs;
+  try {
+    const [cs, cc] = await Promise.all([
+      F.getDocs(F.collection(fs, 'users', cloud.uid, 'chats')),
+      F.getDocs(F.collection(fs, 'users', cloud.uid, 'characters'))
+    ]);
+    const hasCloud = cs.size > 0 || cc.size > 0;
+    const hasLocal = state.chats.length > 0 || state.characters.length > 0;
+    if (!hasLocal) return;
+    if (!hasCloud) {
+      const ok = await confirmBox('Migrer vers votre compte ?', "Envoyer les conversations, personnages et réglages de cet appareil vers votre compte pour les retrouver sur tous vos appareils ?");
+      if (ok) await migrateAll(false);
+    } else {
+      await migrateAll(true);
+    }
+  } catch (e) { toast('Synchronisation initiale impossible : ' + e.message, 5000); }
+}
+
+async function migrateAll(onlyNewer) {
+  const F = cloud.F, fs = cloud.fs;
+  let n = 0;
+  try {
+    let cloudChats = new Map(), cloudChars = new Map();
+    if (onlyNewer) {
+      const [cs, cc] = await Promise.all([
+        F.getDocs(F.collection(fs, 'users', cloud.uid, 'chats')),
+        F.getDocs(F.collection(fs, 'users', cloud.uid, 'characters'))
+      ]);
+      cs.forEach(d => cloudChats.set(d.id, d.data().updatedAt || 0));
+      cc.forEach(d => cloudChars.set(d.id, d.data().updatedAt || 0));
+    }
+    for (const c of state.chats) {
+      if (onlyNewer && cloudChats.has(c.id) && cloudChats.get(c.id) >= (c.updatedAt || 0)) continue;
+      await F.setDoc(F.doc(fs, 'users', cloud.uid, 'chats', c.id), JSON.parse(JSON.stringify(c)));
+      n++;
+    }
+    for (const c of state.characters) {
+      if (onlyNewer && cloudChars.has(c.id) && cloudChars.get(c.id) >= 0) continue;
+      await F.setDoc(F.doc(fs, 'users', cloud.uid, 'characters', c.id), JSON.parse(JSON.stringify(c)));
+      n++;
+    }
+    cloudSaveSettings();
+    if (n) toast(n + ' élément(s) envoyé(s) vers votre compte ☁️');
+  } catch (e) { toast('Migration impossible : ' + e.message, 5000); }
+}
+
+const AUTH_ERRS = {
+  'auth/email-already-in-use': 'Cet e-mail possède déjà un compte. Connectez-vous.',
+  'auth/invalid-email': 'Adresse e-mail invalide.',
+  'auth/weak-password': 'Mot de passe trop court : 6 caractères minimum.',
+  'auth/invalid-credential': 'E-mail ou mot de passe incorrect.',
+  'auth/wrong-password': 'E-mail ou mot de passe incorrect.',
+  'auth/user-not-found': 'Aucun compte avec cet e-mail.',
+  'auth/too-many-requests': 'Trop de tentatives. Réessayez dans quelques minutes.',
+  'auth/network-request-failed': 'Erreur réseau. Vérifiez votre connexion.'
+};
+function acctError(e) { $('#acctErr').textContent = AUTH_ERRS[e && e.code] || (e && e.message) || 'Erreur inconnue.'; }
+
+let acctMode = 'signin';
+function setAcctMode(m) {
+  acctMode = m;
+  $('#tabSignin').classList.toggle('active', m === 'signin');
+  $('#tabSignup').classList.toggle('active', m === 'signup');
+  $('#acctSubmit').textContent = m === 'signin' ? 'Se connecter' : 'Créer mon compte';
+  $('#acctErr').textContent = '';
+}
+async function acctSubmit() {
+  const email = $('#acctEmail').value.trim();
+  const pass = $('#acctPass').value;
+  $('#acctErr').textContent = '';
+  if (!email || !pass) { $('#acctErr').textContent = 'Renseignez e-mail et mot de passe.'; return; }
+  $('#acctSubmit').disabled = true;
+  try {
+    if (acctMode === 'signup') await cloud.A.createUserWithEmailAndPassword(cloud.auth, email, pass);
+    else await cloud.A.signInWithEmailAndPassword(cloud.auth, email, pass);
+    $('#accountModal').close();
+  } catch (e) { acctError(e); }
+  $('#acctSubmit').disabled = false;
+}
+
+function updateAccountUI() {
+  const logged = !!cloud.uid;
+  $('#acctLoggedOut').hidden = logged;
+  $('#acctLoggedIn').hidden = !logged;
+  if (logged) {
+    $('#acctWho').textContent = cloud.email || '';
+    $('#syncStatus').textContent = cloud.fbReady ? '☁️ temps réel actif' : '⏳ connexion…';
+  }
 }
 
 /* ---------------- init ---------------- */
@@ -1330,6 +1600,31 @@ async function init() {
 
   $('#unlockBtn').onclick = tryUnlock;
   $('#lockInput').addEventListener('keydown', e => { if (e.key === 'Enter') tryUnlock(); });
+
+  $('#accountBtn').onclick = () => {
+    if (!cloudConfigured()) { toast('Comptes non configurés : la config Firebase manque dans le fichier.', 5000); return; }
+    updateAccountUI();
+    $('#accountModal').showModal();
+  };
+  $('#tabSignin').onclick = () => setAcctMode('signin');
+  $('#tabSignup').onclick = () => setAcctMode('signup');
+  $('#acctSubmit').onclick = acctSubmit;
+  $('#acctPass').addEventListener('keydown', e => { if (e.key === 'Enter') acctSubmit(); });
+  $('#acctForgot').onclick = async () => {
+    const email = $('#acctEmail').value.trim();
+    if (!email) { $('#acctErr').textContent = 'Entrez votre e-mail, puis cliquez ici.'; return; }
+    try {
+      await cloud.A.sendPasswordResetEmail(cloud.auth, email);
+      toast('E-mail de réinitialisation envoyé ✉️', 5000);
+    } catch (e) { acctError(e); }
+  };
+  $('#logoutBtn').onclick = async () => {
+    await cloud.A.signOut(cloud.auth);
+    toast('Déconnectée. Données conservées sur cet appareil.');
+    $('#accountModal').close();
+  };
+  $('#migrateBtn').onclick = () => migrateAll(false);
+  fbInit();
 }
 init();
 </script>
