@@ -1,0 +1,1337 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="spatial">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="ASTRA — intelligence artificielle francophone à mémoire infinie. Discussion, roleplay, recherche web. Sans installation.">
+<title>ASTRA</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%238b7cf7' d='M12 0l2.6 8.2L24 12l-9.4 3.8L12 24l-2.6-8.2L0 12l9.4-3.8z'/%3E%3C/svg%3E">
+<style>
+:root{--radius:14px;--side-w:288px}
+html[data-theme="spatial"]{
+  --bg:#0a0b1e;--bg2:#10122b;--panel:#141636;--panel2:#1b1e45;
+  --text:#e8e9ff;--muted:#9a9cc4;--accent:#8b7cf7;--accent2:#4fd1c5;
+  --user-bubble:#282b58;--ai-bubble:#171936;--border:#262a58;
+  --danger:#e0647a;--shadow:0 8px 30px rgba(0,0,0,.45);
+  --font:'Segoe UI',system-ui,-apple-system,sans-serif;
+}
+html[data-theme="professionnel"]{
+  --bg:#eef1f6;--bg2:#e6eaf1;--panel:#ffffff;--panel2:#f4f6fa;
+  --text:#1c2637;--muted:#5d6b80;--accent:#2563eb;--accent2:#0e9f8a;
+  --user-bubble:#dfe8fb;--ai-bubble:#ffffff;--border:#d5dbe6;
+  --danger:#c0392b;--shadow:0 6px 24px rgba(20,40,80,.10);
+  --font:'Segoe UI',system-ui,-apple-system,sans-serif;
+}
+html[data-theme="writing"]{
+  --bg:#f7f2e9;--bg2:#f1eadd;--panel:#fdfaf3;--panel2:#f5efe2;
+  --text:#3c3222;--muted:#8a7c62;--accent:#b0642c;--accent2:#5f7d4f;
+  --user-bubble:#f0e5cf;--ai-bubble:#fdfaf3;--border:#e2d7c0;
+  --danger:#a5402d;--shadow:0 6px 24px rgba(90,70,30,.10);
+  --font:Georgia,'Times New Roman',serif;
+}
+html[data-theme="minimaliste"]{
+  --bg:#ffffff;--bg2:#f7f7f7;--panel:#ffffff;--panel2:#fafafa;
+  --text:#141414;--muted:#8a8a8a;--accent:#141414;--accent2:#666;
+  --user-bubble:#f0f0f0;--ai-bubble:#ffffff;--border:#e6e6e6;
+  --danger:#c0392b;--shadow:0 4px 16px rgba(0,0,0,.06);
+  --font:'Segoe UI',system-ui,-apple-system,sans-serif;
+}
+html[data-theme="darkacademia"]{
+  --bg:#1b1815;--bg2:#211d19;--panel:#25211c;--panel2:#2d2822;
+  --text:#e9ddc5;--muted:#a4917a;--accent:#c9a45c;--accent2:#7d9b76;
+  --user-bubble:#332c22;--ai-bubble:#25211c;--border:#3d362c;
+  --danger:#c96a5a;--shadow:0 8px 30px rgba(0,0,0,.5);
+  --font:Georgia,'Times New Roman',serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:var(--font);background:var(--bg);color:var(--text);overflow:hidden;transition:background .4s,color .4s}
+#stars{position:fixed;inset:0;z-index:0;pointer-events:none}
+html:not([data-theme="spatial"]) #stars{display:none}
+#app{position:relative;z-index:1;display:flex;height:100%}
+#sidebar{width:var(--side-w);min-width:var(--side-w);background:var(--panel);border-right:1px solid var(--border);display:flex;flex-direction:column;transition:margin-left .25s}
+#sidebar.hidden{margin-left:calc(var(--side-w) * -1)}
+.side-head{display:flex;align-items:center;gap:10px;padding:16px 16px 10px}
+.logo-star{width:30px;height:30px;flex:none}
+.wordmark{font-size:1.25rem;font-weight:700;letter-spacing:.14em}
+.wordmark span{color:var(--accent)}
+#newChatBtn{margin:6px 14px 10px;padding:10px 14px;border:none;border-radius:var(--radius);background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;font-weight:600;font-size:.92rem;cursor:pointer;display:flex;align-items:center;gap:8px;transition:transform .15s,filter .15s}
+#newChatBtn:hover{transform:translateY(-1px);filter:brightness(1.08)}
+#globalSearch{margin:0 14px 10px;padding:9px 12px;border-radius:10px;border:1px solid var(--border);background:var(--bg2);color:var(--text);font-size:.86rem;outline:none;font-family:inherit}
+#globalSearch:focus{border-color:var(--accent)}
+#chatList{flex:1;overflow-y:auto;padding:2px 8px 8px}
+.chat-item{display:flex;align-items:center;gap:6px;padding:9px 10px;border-radius:10px;cursor:pointer;margin-bottom:2px;border:1px solid transparent}
+.chat-item:hover{background:var(--panel2)}
+.chat-item.active{background:var(--panel2);border-color:var(--border)}
+.chat-item .ci-title{flex:1;font-size:.88rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat-item .ci-snip{font-size:.74rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.chat-item .ci-btns{display:none;gap:2px}
+.chat-item:hover .ci-btns{display:flex}
+.icon-btn{background:none;border:none;color:var(--muted);cursor:pointer;font-size:.9rem;padding:4px 6px;border-radius:8px;line-height:1}
+.icon-btn:hover{background:var(--bg2);color:var(--text)}
+.icon-btn.pinned{color:var(--accent)}
+.pin-badge{color:var(--accent);font-size:.75rem;margin-right:2px}
+.side-foot{border-top:1px solid var(--border);padding:10px 14px;display:flex;gap:8px}
+.side-foot button{flex:1;background:var(--bg2);border:1px solid var(--border);color:var(--text);border-radius:10px;padding:9px 6px;font-size:.82rem;cursor:pointer;font-family:inherit}
+.side-foot button:hover{border-color:var(--accent)}
+#main{flex:1;display:flex;flex-direction:column;min-width:0}
+#topbar{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--border);background:var(--panel)}
+#burger{display:none}
+#chatTitle{font-weight:600;font-size:.98rem;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:34vw}
+#chatTitle:hover{color:var(--accent)}
+#topTools{margin-left:auto;display:flex;align-items:center;gap:8px}
+select.tool-select{background:var(--bg2);color:var(--text);border:1px solid var(--border);border-radius:9px;padding:6px 8px;font-size:.8rem;outline:none;font-family:inherit;cursor:pointer}
+#exportBtn{font-size:1rem}
+#home{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;padding:24px;overflow-y:auto}
+.home-star{width:88px;height:88px;animation:pulse 3s ease-in-out infinite}
+@keyframes pulse{0%,100%{transform:scale(1);filter:drop-shadow(0 0 14px var(--accent))}50%{transform:scale(1.08);filter:drop-shadow(0 0 30px var(--accent))}}
+#home h1{font-size:2.1rem;letter-spacing:.18em;font-weight:700}
+#home h1 span{color:var(--accent)}
+#home p.tag{color:var(--muted);font-size:.95rem;text-align:center;max-width:520px;line-height:1.5}
+#homeInput{width:min(680px,92%);padding:16px 20px;border-radius:18px;border:1px solid var(--border);background:var(--panel);color:var(--text);font-size:1.02rem;outline:none;font-family:inherit;resize:none;box-shadow:var(--shadow)}
+#homeInput:focus{border-color:var(--accent)}
+.chips{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+.chip{padding:11px 20px;border-radius:999px;border:1px solid var(--border);background:var(--panel);color:var(--text);cursor:pointer;font-size:.9rem;font-family:inherit;transition:transform .15s,border-color .15s}
+.chip:hover{transform:translateY(-2px);border-color:var(--accent)}
+#messages{flex:1;overflow-y:auto;padding:22px 0 12px}
+.msg-row{display:flex;gap:12px;padding:8px 22px;max-width:900px;margin:0 auto;width:100%}
+.msg-row .avatar{width:34px;height:34px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;margin-top:2px;background:var(--panel2);border:1px solid var(--border)}
+.msg-row .avatar svg{width:18px;height:18px}
+.msg-col{flex:1;min-width:0}
+.msg-who{font-size:.74rem;color:var(--muted);margin-bottom:4px;font-weight:600;letter-spacing:.05em}
+.msg-bubble{border-radius:var(--radius);padding:13px 16px;background:var(--ai-bubble);border:1px solid var(--border);line-height:1.62;font-size:.95rem;word-wrap:break-word;overflow-wrap:break-word}
+.msg-row.user .msg-bubble{background:var(--user-bubble)}
+.msg-row.user{flex-direction:row-reverse}
+.msg-row.user .msg-col{display:flex;flex-direction:column;align-items:flex-end}
+.msg-row.user .msg-bubble{max-width:85%}
+.msg-bubble p{margin:0 0 .7em}
+.msg-bubble p:last-child{margin-bottom:0}
+.msg-bubble h1,.msg-bubble h2,.msg-bubble h3,.msg-bubble h4{margin:.9em 0 .45em;line-height:1.3}
+.msg-bubble h1{font-size:1.3em}.msg-bubble h2{font-size:1.18em}.msg-bubble h3{font-size:1.08em}
+.msg-bubble ul,.msg-bubble ol{margin:0 0 .7em;padding-left:1.5em}
+.msg-bubble li{margin:.2em 0}
+.msg-bubble blockquote{border-left:3px solid var(--accent);padding-left:12px;color:var(--muted);margin:0 0 .7em}
+.msg-bubble code{background:var(--bg2);border:1px solid var(--border);border-radius:5px;padding:1px 5px;font-size:.86em;font-family:ui-monospace,Consolas,monospace}
+.msg-bubble pre{background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:12px 14px;overflow-x:auto;margin:0 0 .7em}
+.msg-bubble pre code{background:none;border:none;padding:0}
+.msg-bubble table{border-collapse:collapse;margin:0 0 .7em;font-size:.9em;width:100%}
+.msg-bubble th,.msg-bubble td{border:1px solid var(--border);padding:6px 10px;text-align:left}
+.msg-bubble th{background:var(--bg2)}
+.msg-bubble a{color:var(--accent)}
+.msg-bubble hr{border:none;border-top:1px solid var(--border);margin:1em 0}
+.msg-actions{display:flex;gap:2px;margin-top:5px;opacity:0;transition:opacity .15s;flex-wrap:wrap}
+.msg-row:hover .msg-actions{opacity:1}
+.msg-actions button{background:none;border:none;color:var(--muted);cursor:pointer;font-size:.74rem;padding:4px 7px;border-radius:7px;font-family:inherit}
+.msg-actions button:hover{background:var(--bg2);color:var(--text)}
+.msg-error{border-color:var(--danger) !important}
+.err-note{color:var(--danger);font-size:.82rem;margin-bottom:6px}
+.dots::after{content:'…';animation:blink 1.2s infinite}
+@keyframes blink{50%{opacity:.2}}
+.edit-area{width:100%}
+.edit-area textarea{width:100%;min-height:70px;border-radius:10px;border:1px solid var(--accent);background:var(--bg2);color:var(--text);padding:10px;font-family:inherit;font-size:.92rem;resize:vertical;outline:none}
+.edit-btns{display:flex;gap:8px;margin-top:7px}
+#composer{border-top:1px solid var(--border);background:var(--panel);padding:10px 18px 12px}
+#composerInner{max-width:900px;margin:0 auto}
+#lengthBar{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap;align-items:center}
+.len-btn{background:var(--bg2);border:1px solid var(--border);color:var(--muted);border-radius:999px;padding:4px 13px;font-size:.76rem;cursor:pointer;font-family:inherit}
+.len-btn.active{border-color:var(--accent);color:var(--accent);background:transparent;font-weight:600}
+#charBadge{display:none;align-items:center;gap:8px;margin-top:8px;font-size:.8rem;color:var(--muted);background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:6px 10px;width:fit-content}
+#charBadge.show{display:flex}
+.cb-remove{cursor:pointer;color:var(--danger);background:none;border:none;font-family:inherit;font-size:.78rem}
+.inputRow{display:flex;gap:10px;align-items:flex-end}
+#input{flex:1;min-height:46px;max-height:180px;padding:12px 16px;border-radius:14px;border:1px solid var(--border);background:var(--bg2);color:var(--text);font-size:.95rem;font-family:inherit;resize:none;outline:none;line-height:1.5}
+#input:focus{border-color:var(--accent)}
+#sendBtn,#stopBtn{width:46px;height:46px;border-radius:50%;border:none;cursor:pointer;font-size:1.1rem;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;flex:none;display:flex;align-items:center;justify-content:center;transition:transform .15s}
+#sendBtn:hover{transform:scale(1.06)}
+#stopBtn{background:var(--danger);display:none}
+dialog{background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:18px;padding:0;width:min(560px,94vw);box-shadow:var(--shadow)}
+dialog::backdrop{background:rgba(0,0,0,.55);backdrop-filter:blur(3px)}
+.dlg-head{display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid var(--border);font-weight:700;font-size:1.02rem}
+.dlg-body{padding:18px 20px;max-height:70vh;overflow-y:auto}
+.dlg-foot{padding:14px 20px;border-top:1px solid var(--border);display:flex;gap:10px;justify-content:flex-end}
+.field{margin-bottom:14px}
+.field label{display:block;font-size:.8rem;color:var(--muted);margin-bottom:5px;font-weight:600}
+.field input,.field textarea,.field select{width:100%;background:var(--bg2);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:9px 12px;font-size:.9rem;font-family:inherit;outline:none}
+.field textarea{min-height:80px;resize:vertical}
+.field input:focus,.field textarea:focus,.field select:focus{border-color:var(--accent)}
+.char-card{display:flex;gap:12px;align-items:flex-start;padding:12px;border:1px solid var(--border);border-radius:12px;margin-bottom:10px;background:var(--bg2)}
+.char-avatar{width:42px;height:42px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:1.3rem;border:1px solid var(--border)}
+.char-info{flex:1;min-width:0}
+.char-info .cn{font-weight:700;font-size:.95rem}
+.char-info .cu{font-size:.78rem;color:var(--muted);margin:2px 0 6px}
+.char-info .cd{font-size:.84rem;line-height:1.45}
+.char-actions{display:flex;flex-direction:column;gap:5px}
+.pill-btn{border:1px solid var(--border);background:var(--panel);color:var(--text);border-radius:8px;padding:5px 11px;font-size:.76rem;cursor:pointer;font-family:inherit;white-space:nowrap}
+.pill-btn:hover{border-color:var(--accent)}
+.pill-btn.danger:hover{border-color:var(--danger);color:var(--danger)}
+.settings-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:11px 0;border-bottom:1px solid var(--border);flex-wrap:wrap}
+.settings-row:last-child{border-bottom:none}
+.settings-row .sl{font-size:.9rem}
+.settings-row .sl small{display:block;color:var(--muted);font-size:.76rem;margin-top:2px}
+.danger-btn{background:var(--danger);color:#fff;border:none;border-radius:9px;padding:8px 16px;cursor:pointer;font-family:inherit;font-size:.84rem}
+.about-box{font-size:.82rem;color:var(--muted);line-height:1.6;background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:12px}
+#lockScreen{position:fixed;inset:0;z-index:100;background:var(--bg);display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px}
+#lockScreen.show{display:flex}
+.lock-star{width:64px;height:64px}
+#lockInput{padding:12px 18px;border-radius:12px;border:1px solid var(--border);background:var(--panel);color:var(--text);font-size:1.1rem;letter-spacing:.4em;text-align:center;width:200px;outline:none}
+#lockMsg{color:var(--danger);font-size:.84rem;min-height:1.2em}
+#toasts{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:200;display:flex;flex-direction:column;gap:8px;align-items:center}
+.toast{background:var(--panel);border:1px solid var(--border);color:var(--text);padding:10px 18px;border-radius:12px;font-size:.86rem;box-shadow:var(--shadow);animation:toastIn .25s ease;max-width:80vw}
+@keyframes toastIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@media (max-width:820px){
+  #sidebar{position:fixed;left:0;top:0;bottom:0;z-index:50;box-shadow:var(--shadow)}
+  #burger{display:block}
+  #chatTitle{max-width:40vw}
+  #topTools select.tool-select{display:none}
+  .msg-row{padding:8px 12px}
+  #home h1{font-size:1.5rem}
+}
+::-webkit-scrollbar{width:9px;height:9px}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:8px}
+::-webkit-scrollbar-track{background:transparent}
+</style>
+</head>
+<body>
+<canvas id="stars"></canvas>
+
+<div id="app">
+  <aside id="sidebar">
+    <div class="side-head">
+      <svg class="logo-star" viewBox="0 0 24 24"><path fill="var(--accent)" d="M12 0l2.6 8.2L24 12l-9.4 3.8L12 24l-2.6-8.2L0 12l9.4-3.8z"/></svg>
+      <div class="wordmark">AST<span>RA</span></div>
+      <button class="icon-btn" id="closeSide" style="margin-left:auto" title="Fermer">✕</button>
+    </div>
+    <button id="newChatBtn">✦&nbsp; Nouvelle conversation</button>
+    <input id="globalSearch" type="search" placeholder="🔍 Rechercher dans tous les chats…">
+    <div id="chatList"></div>
+    <div class="side-foot">
+      <button id="charactersBtn">🎭 Personnages</button>
+      <button id="settingsBtn">⚙️ Paramètres</button>
+    </div>
+  </aside>
+
+  <main id="main">
+    <header id="topbar">
+      <button class="icon-btn" id="burger" title="Menu">☰</button>
+      <span id="chatTitle" title="Cliquer pour renommer">ASTRA</span>
+      <div id="topTools">
+        <select class="tool-select" id="themeSelect" title="Thème de la conversation"></select>
+        <select class="tool-select" id="toneSelect" title="Ton d'ASTRA"></select>
+        <button id="exportBtn" class="icon-btn" title="Exporter la conversation">⬇️</button>
+        <button id="deleteChatBtn" class="icon-btn" title="Supprimer la conversation">🗑️</button>
+      </div>
+    </header>
+
+    <section id="home">
+      <svg class="home-star" viewBox="0 0 24 24"><path fill="var(--accent)" d="M12 0l2.6 8.2L24 12l-9.4 3.8L12 24l-2.6-8.2L0 12l9.4-3.8z"/></svg>
+      <h1>AST<span>RA</span></h1>
+      <p class="tag">Votre intelligence artificielle à <b>mémoire infinie</b> — discussion, roleplay,<br>connaissances vérifiées. Tout reste sur votre appareil.</p>
+      <textarea id="homeInput" rows="2" placeholder="De quoi voulez-vous parler ?"></textarea>
+      <div class="chips">
+        <button class="chip" id="chipTalk">💬 Discuter</button>
+        <button class="chip" id="chipRole">🎭 Roleplay</button>
+        <button class="chip" id="chipSearch">🌐 Chercher sur le web</button>
+      </div>
+    </section>
+
+    <section id="messages" hidden></section>
+
+    <footer id="composer" hidden>
+      <div id="composerInner">
+        <div id="lengthBar"></div>
+        <div class="inputRow">
+          <textarea id="input" rows="1" placeholder="Écrivez à ASTRA…  (Entrée pour envoyer · Maj+Entrée : nouvelle ligne)"></textarea>
+          <button id="sendBtn" title="Envoyer">➤</button>
+          <button id="stopBtn" title="Arrêter">■</button>
+        </div>
+        <div id="charBadge"></div>
+      </div>
+    </footer>
+  </main>
+</div>
+
+<div id="lockScreen">
+  <svg class="lock-star" viewBox="0 0 24 24"><path fill="var(--accent)" d="M12 0l2.6 8.2L24 12l-9.4 3.8L12 24l-2.6-8.2L0 12l9.4-3.8z"/></svg>
+  <div style="font-weight:700;letter-spacing:.15em">ASTRA EST VERROUILLÉE</div>
+  <input id="lockInput" type="password" inputmode="numeric" placeholder="••••" maxlength="12">
+  <div id="lockMsg"></div>
+  <button class="small-btn" id="unlockBtn">Déverrouiller</button>
+</div>
+
+<dialog id="charModal">
+  <div class="dlg-head"><span>🎭 Personnages</span><button class="icon-btn" onclick="this.closest('dialog').close()">✕</button></div>
+  <div class="dlg-body" id="charList"></div>
+  <div class="dlg-foot">
+    <button class="small-btn ghost" id="charCancelPick" hidden>Retirer le personnage du chat</button>
+    <button class="small-btn" id="charNewBtn">＋ Créer un personnage</button>
+  </div>
+</dialog>
+
+<dialog id="charEditModal">
+  <div class="dlg-head"><span id="charEditTitle">Nouveau personnage</span><button class="icon-btn" onclick="this.closest('dialog').close()">✕</button></div>
+  <div class="dlg-body">
+    <div class="field"><label>Nom du personnage *</label><input id="cfName" placeholder="Ex. : Capitaine Nova, Léonard de Vinci…"></div>
+    <div class="field"><label>Émoji</label><input id="cfEmoji" maxlength="4" placeholder="🚀"></div>
+    <div class="field"><label>Couleur d'avatar</label><input id="cfColor" type="color" value="#8b7cf7" style="height:40px;padding:4px"></div>
+    <div class="field"><label>Univers / contexte</label><input id="cfUniverse" placeholder="Ex. : France, 1505 — Renaissance italienne"></div>
+    <div class="field"><label>Description (qui est-ce, son histoire…)</label><textarea id="cfDesc" placeholder="Décrivez librement le personnage : vie réelle, fandom, fiction totale…"></textarea></div>
+    <div class="field"><label>Personnalité &amp; manière de parler</label><textarea id="cfPers" placeholder="Ex. : théâtral, mystérieux, tutoie l'utilisateur, aime les énigmes…"></textarea></div>
+    <div class="field"><label>Phrase d'accueil (facultatif)</label><input id="cfGreet" placeholder="Ce que le personnage dit en ouvrant la conversation"></div>
+  </div>
+  <div class="dlg-foot">
+    <button class="small-btn ghost" onclick="this.closest('dialog').close()">Annuler</button>
+    <button class="small-btn" id="charSaveBtn">Enregistrer</button>
+  </div>
+</dialog>
+
+<dialog id="settingsModal">
+  <div class="dlg-head"><span>⚙️ Paramètres</span><button class="icon-btn" onclick="this.closest('dialog').close()">✕</button></div>
+  <div class="dlg-body">
+    <div class="settings-row">
+      <div class="sl">Longueur par défaut<small>Appliquée aux nouvelles conversations</small></div>
+      <select class="tool-select" id="setLength"></select>
+    </div>
+    <div class="settings-row">
+      <div class="sl">Ton par défaut<small>Personnalité d'ASTRA hors roleplay</small></div>
+      <select class="tool-select" id="setTone"></select>
+    </div>
+    <div class="settings-row">
+      <div class="sl">Thème par défaut<small>Apparence des nouvelles conversations</small></div>
+      <select class="tool-select" id="setTheme"></select>
+    </div>
+    <div class="settings-row">
+      <div class="sl">Code PIN<small>Verrouille ASTRA à l'ouverture (stocké localement, jamais envoyé)</small></div>
+      <button class="pill-btn" id="pinBtn">Définir…</button>
+    </div>
+    <div class="settings-row">
+      <div class="sl">Exporter toutes les données<small>Sauvegarde complète : chats, personnages, réglages</small></div>
+      <button class="pill-btn" id="exportAllBtn">⬇️ Exporter</button>
+    </div>
+    <div class="settings-row">
+      <div class="sl">Importer une sauvegarde<small>Fichier .json exporté par ASTRA</small></div>
+      <button class="pill-btn" id="importBtn">⬆️ Importer</button>
+      <input type="file" id="importFile" accept=".json" hidden>
+    </div>
+    <div class="settings-row">
+      <div class="sl">Tout effacer<small>Supprime définitivement chats, personnages et réglages</small></div>
+      <button class="danger-btn" id="purgeBtn">Tout effacer</button>
+    </div>
+    <div class="settings-row" style="border:none">
+      <div class="about-box">
+        <b>ASTRA</b> — fichier unique, aucune installation, aucun compte. Vos données restent
+        dans votre navigateur (IndexedDB). Moteur : API gratuite Pollinations.ai (sans clé).
+        En accès gratuit, le service peut demander une courte pause entre deux réponses :
+        ASTRA réessaie automatiquement toute seule. Aucun filtre n'a été ajouté par ASTRA ;
+        seuls les garde-fous internes du modèle s'appliquent.
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="renameModal">
+  <div class="dlg-head"><span>Renommer la conversation</span><button class="icon-btn" onclick="this.closest('dialog').close()">✕</button></div>
+  <div class="dlg-body"><div class="field"><input id="renameInput" maxlength="80"></div></div>
+  <div class="dlg-foot">
+    <button class="small-btn ghost" onclick="this.closest('dialog').close()">Annuler</button>
+    <button class="small-btn" id="renameSaveBtn">Enregistrer</button>
+  </div>
+</dialog>
+
+<dialog id="confirmModal">
+  <div class="dlg-head"><span id="confirmTitle">Confirmer</span></div>
+  <div class="dlg-body" id="confirmText" style="font-size:.92rem;line-height:1.5"></div>
+  <div class="dlg-foot">
+    <button class="small-btn ghost" id="confirmNo">Annuler</button>
+    <button class="small-btn" id="confirmYes">Confirmer</button>
+  </div>
+</dialog>
+
+<div id="toasts"></div>
+
+<script>
+'use strict';
+/* ================================================================
+   ASTRA — app fichier unique. Aucune dépendance, aucun build.
+   Moteur : https://text.pollinations.ai (gratuit, sans clé)
+   Stockage : IndexedDB locale (chats, personnages, réglages)
+   ================================================================ */
+
+const $ = s => document.querySelector(s);
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+const THEMES = { spatial: '✦ Sombre spatial', professionnel: '💼 Professionnel', writing: '✍️ Writing', minimaliste: '◻️ Minimaliste', darkacademia: '📜 Dark Academia' };
+const TONES = { professionnel: '💼 Professionnel', chaleureux: '💛 Chaleureux', bestie: '🌸 Bestie fangirl' };
+const LENGTHS = { court: 'Court', standard: 'Standard', long: 'Long', treslong: 'Très long' };
+const TONE_DESC = {
+  professionnel: 'Ton professionnel : précis, efficace, structuré, courtois. Pas de familiarité inutile.',
+  chaleureux: 'Ton chaleureux : naturel, vivant, engagé, comme un ami brillant et bienveillant. Va droit au but, ose donner son avis si on le demande.',
+  bestie: "Ton « bestie » : complice et enthousiaste, dans les délires de fangirl — émojis, majuscules d'excitation, références fandom, théories folles. Reste capable de redevenir sérieuse instantanément si le sujet l'exige."
+};
+const LENGTH_DESC = {
+  court: "Réponds de façon très concise : 1 à 3 phrases maximum, sauf si l'utilisateur demande explicitement plus.",
+  standard: 'Réponds avec un format équilibré : quelques paragraphes clairs, sans remplissage.',
+  long: "Réponds de façon développée : structure ton propos avec des titres ou des listes quand c'est pertinent, vise environ 600 à 1000 mots.",
+  treslong: "Produis un texte très long, riche et structuré (2000 mots ou plus) : titres, sections, exemples, détails. Va au bout du sujet sans te limiter. Si tu atteins une limite de longueur, termine simplement ta phrase en cours : l'utilisateur dispose d'un bouton « Continuer »."
+};
+const API_URL = 'https://text.pollinations.ai/openai';
+const MODEL = 'openai';
+
+const PRESET_CHARACTERS = [
+  { id: 'preset-mj', name: 'Maître du Jeu', emoji: '⚔️', color: '#c9a45c', isPreset: true,
+    universe: 'Fantasy médiévale — Le Grimoire d\'Aetheris',
+    description: 'Narrateur omniscient d\'une campagne de jeu de rôle. Il décrit les lieux, incarne tous les personnages secondaires, arbitre les actions et fait vivre une aventure dont l\'utilisateur est le héros.',
+    personality: 'Imaginatif, théâtral, juste. Décrit les scènes avec des détails sensoriels, propose des choix à la fin de chaque étape.',
+    greeting: 'Bienvenue, voyageur. La brume se lève sur les portes d\'Aetheris… Qui es-tu, et quel destin viens-tu chercher ?' },
+  { id: 'preset-vinci', name: 'Léonard de Vinci', emoji: '🎨', color: '#7ec8a9', isPreset: true,
+    universe: 'Italie, années 1500 — Renaissance',
+    description: 'Le génie de la Renaissance dans son atelier : peintre, ingénieur, anatomiste, rêveur. Il parle de ses machines, de ses tableaux et de ses carnets.',
+    personality: 'Curieux, poétique, contemplatif. Aime les digressions savantes, pose des questions philosophiques.',
+    greeting: 'Ah, un visiteur ! Approche, ne crains pas l\'encre fraîche de mes carnets. Que veux-tu savoir du monde ?' },
+  { id: 'preset-nova', name: 'Capitaine Nova', emoji: '🚀', color: '#8b7cf7', isPreset: true,
+    universe: 'Science-fiction — vaisseau Étoile-Noire, an 2387',
+    description: 'Capitaine de vaisseau d\'exploration intersidérale. L\'utilisateur est membre de son équipage ; elle le consulte avant chaque décision critique.',
+    personality: 'Leader calme et stratège, humour pince-sans-rire, loyale envers son équipage. Décrit l\'espace, les alertes et les plans de bord avec précision.',
+    greeting: 'Équipier, enfin debout. Nous approchons de la nébuleuse de Karth — et le radar vient de détecter quelque chose qui ne devrait pas exister.' },
+  { id: 'preset-yuki', name: 'Yuki', emoji: '🌸', color: '#f78fb3', isPreset: true,
+    universe: 'Lycée japonais moderne — ambiance slice-of-life & culture otaku',
+    description: 'Meilleure amie ultra-enthousiaste, incollable sur les animés, mangas et jeux vidéo. Adore débattre des classements de personnages et organiser des marathons.',
+    personality: 'Explosive, ultra-complice, mode fangirl permanente : émojis, majuscules, théories folles. Soudain très sérieuse quand son animé préféré est critiqué.',
+    greeting: "AAAAH tu es là !! 🌸 Devine quoi, l'épisode de cette semaine est SORTI et j'ai VRAIMENT trop de choses à t'en dire !" }
+];
+
+let db = null;
+const state = {
+  chats: [], characters: [],
+  settings: { defaultLength: 'standard', defaultTone: 'chaleureux', defaultTheme: 'spatial', pin: null },
+  currentId: null, generating: false, abort: null, editingMsgId: null
+};
+
+/* ---------------- IndexedDB ---------------- */
+function openDB() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('astra-db', 1);
+    r.onupgradeneeded = e => {
+      const d = e.target.result;
+      if (!d.objectStoreNames.contains('chats')) d.createObjectStore('chats', { keyPath: 'id' });
+      if (!d.objectStoreNames.contains('characters')) d.createObjectStore('characters', { keyPath: 'id' });
+      if (!d.objectStoreNames.contains('kv')) d.createObjectStore('kv');
+    };
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+function dbReq(store, mode, fn) {
+  return new Promise((res, rej) => {
+    const tx = db.transaction(store, mode);
+    const rq = fn(tx.objectStore(store));
+    tx.oncomplete = () => res(rq && rq.result);
+    tx.onerror = () => rej(tx.error);
+  });
+}
+const dbPut = (store, val) => dbReq(store, 'readwrite', s => s.put(val));
+const dbDel = (store, key) => dbReq(store, 'readwrite', s => s.delete(key));
+const dbAll = store => dbReq(store, 'readonly', s => s.getAll());
+const dbClear = store => dbReq(store, 'readwrite', s => s.clear());
+const dbKvSet = (k, v) => dbPut('kv', { k: k, v: v });
+const dbKvGet = k => dbReq('kv', 'readonly', s => s.get(k)).then(r => (r && r.v));
+
+async function saveChat(chat) { chat.updatedAt = Date.now(); await dbPut('chats', chat); }
+async function saveSettings() { await dbKvSet('settings', state.settings); }
+
+/* ---------------- markdown ---------------- */
+function md(src) {
+  if (!src) return '';
+  const codes = [];
+  let t = String(src).replace(/```([^\n`]*)\n?([\s\S]*?)```/g, (m, lang, code) => {
+    codes.push(code);
+    return '\u0000C' + (codes.length - 1) + '\u0000';
+  });
+  t = esc(t);
+  t = t.replace(/`([^`\n]+)`/g, '<code>$1</code>');
+  const inline = s => s
+    .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+    .replace(/(^|[^*\w])\*([^*\n]+)\*(?!\w)/g, '$1<i>$2</i>')
+    .replace(/~~([^~]+)~~/g, '<s>$1</s>')
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  const lines = t.split('\n');
+  const out = [];
+  let para = [], list = null, table = [];
+  const flushP = () => { if (para.length) { out.push('<p>' + inline(para.join('<br>')) + '</p>'); para = []; } };
+  const flushL = () => { if (list) { out.push('<' + list.tag + '>' + list.items.map(i => '<li>' + inline(i) + '</li>').join('') + '</' + list.tag + '>'); list = null; } };
+  const flushT = () => {
+    if (table.length) {
+      let html = '<table>';
+      table.forEach((row, ri) => {
+        const cells = row.split('|').slice(1, -1).map(c => c.trim());
+        const tag = ri === 0 ? 'th' : 'td';
+        html += '<tr>' + cells.map(c => '<' + tag + '>' + inline(c) + '</' + tag + '>').join('') + '</tr>';
+      });
+      out.push(html + '</table>'); table = [];
+    }
+  };
+  for (let i = 0; i < lines.length; i++) {
+    const L = lines[i];
+    if (/^\u0000C\d+\u0000$/.test(L.trim())) { flushP(); flushL(); flushT(); out.push(L.trim()); continue; }
+    if (/^\s*\|.*\|\s*$/.test(L)) {
+      if (/^\s*\|[\s:|-]+\|\s*$/.test(L)) continue;
+      flushP(); flushL(); table.push(L); continue;
+    } else flushT();
+    const h = /^(#{1,4})\s+(.*)$/.exec(L);
+    if (h) { flushP(); flushL(); out.push('<h' + h[1].length + '>' + inline(h[2]) + '</h' + h[1].length + '>'); continue; }
+    if (/^\s*([-*_])\s*\1\s*\1[\s-*_]*$/.test(L)) { flushP(); flushL(); out.push('<hr>'); continue; }
+    const bq = /^&gt;\s?(.*)$/.exec(L);
+    if (bq) { flushP(); flushL(); out.push('<blockquote>' + inline(bq[1]) + '</blockquote>'); continue; }
+    const ul = /^\s*[-*•]\s+(.*)$/.exec(L);
+    const ol = /^\s*\d+[.)]\s+(.*)$/.exec(L);
+    if (ul) {
+      if (list && list.tag !== 'ul') flushL();
+      if (!list) list = { tag: 'ul', items: [] };
+      list.items.push(ul[1]); continue;
+    }
+    if (ol) {
+      if (list && list.tag !== 'ol') flushL();
+      if (!list) list = { tag: 'ol', items: [] };
+      list.items.push(ol[1]); continue;
+    }
+    flushL();
+    if (L.trim() === '') { flushP(); continue; }
+    para.push(L);
+  }
+  flushP(); flushL(); flushT();
+  t = out.join('');
+  t = t.replace(/\u0000C(\d+)\u0000/g, (m, i) => '<pre><code>' + esc(codes[+i].replace(/\n$/, '')) + '</code></pre>');
+  return t;
+}
+
+/* ---------------- toasts / confirm ---------------- */
+function toast(msg, ms) {
+  const d = document.createElement('div');
+  d.className = 'toast'; d.textContent = msg;
+  $('#toasts').appendChild(d);
+  setTimeout(() => d.remove(), ms || 3200);
+}
+function confirmBox(title, text) {
+  return new Promise(res => {
+    $('#confirmTitle').textContent = title;
+    $('#confirmText').textContent = text;
+    const dlg = $('#confirmModal');
+    dlg.showModal();
+    $('#confirmYes').onclick = () => { dlg.close(); res(true); };
+    $('#confirmNo').onclick = () => { dlg.close(); res(false); };
+  });
+}
+
+/* ---------------- API Pollinations ---------------- */
+function sleep(ms, signal) {
+  return new Promise((res, rej) => {
+    const t = setTimeout(res, ms);
+    if (signal) signal.addEventListener('abort', () => { clearTimeout(t); rej(Object.assign(new Error('aborted'), { name: 'AbortError' })); }, { once: true });
+  });
+}
+async function readStream(r, onDelta) {
+  const reader = r.body.getReader();
+  const dec = new TextDecoder();
+  let buf = '', acc = '';
+  for (;;) {
+    const chunk = await reader.read();
+    if (chunk.done) break;
+    buf += dec.decode(chunk.value, { stream: true });
+    let idx;
+    while ((idx = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, idx).trim();
+      buf = buf.slice(idx + 1);
+      if (!line.startsWith('data:')) continue;
+      const data = line.slice(5).trim();
+      if (data === '[DONE]') continue;
+      try {
+        const j = JSON.parse(data);
+        const c = j.choices && j.choices[0];
+        const d = c && c.delta && c.delta.content;
+        if (d) { acc += d; onDelta(acc); }
+      } catch (e) {}
+    }
+  }
+  return acc;
+}
+async function callAstra(messages, opts) {
+  opts = opts || {};
+  const signal = opts.signal, onDelta = opts.onDelta, onWait = opts.onWait;
+  const MAX_TRIES = 6;
+  let lastErr = '';
+  for (let attempt = 0; attempt < MAX_TRIES; attempt++) {
+    try {
+      const r = await fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: signal,
+        body: JSON.stringify({ model: MODEL, messages: messages, stream: !!onDelta, referrer: 'astra-app' })
+      });
+      if (r.ok) {
+        if (!onDelta) { const j = await r.json(); return j.choices[0].message.content; }
+        return await readStream(r, onDelta);
+      }
+      const txt = await r.text();
+      let msg = txt.slice(0, 300);
+      try { msg = JSON.parse(txt).error.message || msg; } catch (e) {}
+      lastErr = msg;
+      if (r.status === 402 || r.status === 429 || r.status === 503 || r.status === 502) {
+        let wait = 15 + attempt * 10;
+        const m = /(\d+)\s*second/i.exec(msg);
+        if (r.status === 402 && m) wait = parseInt(m[1], 10) + 2;
+        if (onWait) onWait('Service gratuit saturé — nouvelle tentative dans ' + wait + ' s… (' + (attempt + 1) + '/' + MAX_TRIES + ')');
+        await sleep(wait * 1000, signal);
+        continue;
+      }
+      throw new Error(msg);
+    } catch (e) {
+      if (e.name === 'AbortError') throw e;
+      lastErr = e.message;
+      if (attempt === MAX_TRIES - 1) throw new Error(lastErr || 'Erreur réseau');
+      if (onWait) onWait('Reconnexion dans 10 s… (' + (attempt + 1) + '/' + MAX_TRIES + ')');
+      await sleep(10000, signal);
+    }
+  }
+  throw new Error('Service indisponible après ' + MAX_TRIES + ' tentatives. ' + lastErr);
+}
+
+/* ---------------- recherche web ---------------- */
+async function wikiSearch(query) {
+  try {
+    const q = String(query).replace(/[?!.,;:]/g, ' ').trim().split(/\s+/).slice(0, 14).join(' ').slice(0, 120);
+    const url = 'https://fr.wikipedia.org/w/api.php?action=query&format=json&origin=*&list=search&srsearch=' + encodeURIComponent(q) + '&srlimit=3';
+    const r = await fetch(url);
+    if (!r.ok) return null;
+    const j = await r.json();
+    const hits = (j.query && j.query.search) || [];
+    if (!hits.length) return null;
+    let out = '';
+    for (const h of hits.slice(0, 2)) {
+      const r2 = await fetch('https://fr.wikipedia.org/w/api.php?action=query&format=json&origin=*&prop=extracts&exintro=1&explaintext=1&pageids=' + h.pageid);
+      const j2 = await r2.json();
+      const p = j2.query.pages[h.pageid];
+      if (!p || !p.extract) continue;
+      out += '### ' + p.title + '\n' + p.extract.slice(0, 1800) + '\nSource : https://fr.wikipedia.org/?curid=' + h.pageid + '\n\n';
+    }
+    return out || null;
+  } catch (e) { return null; }
+}
+
+/* ---------------- prompt & contexte ---------------- */
+function currentChat() { return state.chats.find(c => c.id === state.currentId) || null; }
+function systemPrompt(chat, searchResults) {
+  const parts = [];
+  parts.push('Tu es ASTRA, une intelligence artificielle francophone qui discute, informe et joue des rôles. Tu es connue pour ta mémoire parfaite et la beauté de tes réponses.');
+  parts.push("LANGUE : réponds TOUJOURS en français, quelle que soit la langue de l'utilisateur. Tu maîtrises parfaitement l'anglais, le russe, le polonais, l'italien et l'arabe : si l'utilisateur te demande explicitement de parler, traduire ou jouer dans l'une de ces langues, suis sa demande avec plaisir, sinon reste en français.");
+  const char = chat.characterId ? state.characters.find(c => c.id === chat.characterId) : null;
+  parts.push(char
+    ? 'ROLEPLAY : tu endosses totalement le personnage « ' + char.name + ' ».\nUnivers : ' + (char.universe || 'libre') + '\nDescription : ' + (char.description || '—') + '\nPersonnalité et manière de parler : ' + (char.personality || '—') + "\nReste TOUJOURS dans le rôle, ne sors jamais du personnage, sauf si l'utilisateur écrit [HORS-JEU]. Ne précise jamais que tu es une IA tant que l'utilisateur reste dans l'univers."
+    : 'TON : ' + (TONE_DESC[chat.tone] || TONE_DESC.chaleureux));
+  parts.push('LONGUEUR : ' + (LENGTH_DESC[chat.length] || LENGTH_DESC.standard));
+  parts.push("FORMAT : utilise le Markdown (titres, listes, tableaux, gras, blocs de code) dès que c'est pertinent, pour des réponses belles et bien structurées. Ne t'excuse pas inutilement. Sois honnête : si tu n'es pas certaine d'un fait, dis-le et suggère d'activer la recherche 🌐.");
+  if (searchResults) parts.push("RÉSULTATS DE RECHERCHE WIKIPÉDIA (fournis-les à l'utilisateur s'ils sont pertinents, et cite les sources sous forme de liens Markdown en fin de réponse) :\n" + searchResults);
+  if (chat.summary) parts.push("MÉMOIRE LONGUE — résumé des échanges plus anciens de cette conversation (considère que tu t'en souviens parfaitement) :\n" + chat.summary);
+  return parts.join('\n\n');
+}
+function buildMessages(chat, opts) {
+  opts = opts || {};
+  const budget = 24000;
+  let hist = chat.messages.filter(m => !m.error && m.content && m.id !== opts.excludeId);
+  const total = hist.reduce((a, m) => a + m.content.length, 0);
+  if (total > budget) {
+    let acc = 0, i = hist.length;
+    while (i > 0 && acc < budget) { acc += hist[i - 1].content.length; i--; }
+    hist = hist.slice(i);
+  }
+  const sys = systemPrompt(chat, opts.searchResults);
+  return [{ role: 'system', content: sys }].concat(hist.map(m => ({ role: m.role, content: m.content })));
+}
+
+/* ---------------- mémoire longue (compression silencieuse) ---------------- */
+async function maybeSummarize(chat) {
+  const total = chat.messages.reduce((a, m) => a + (m.content || '').length, 0);
+  if (total < 30000 || chat.summarizing) return;
+  chat.summarizing = true;
+  try {
+    const recent = chat.messages.slice(-30)
+      .map(m => (m.role === 'user' ? 'Utilisateur : ' : 'ASTRA : ') + m.content.slice(0, 4000)).join('\n\n');
+    const prev = chat.summary ? 'Résumé actuel :\n' + chat.summary + '\n\n' : '';
+    const res = await callAstra([
+      { role: 'system', content: "Tu compresses la mémoire d'une conversation entre un utilisateur et ASTRA. Produis un résumé dense et structuré qui conserve TOUT : faits, noms, dates, décisions, préférences de l'utilisateur, état du roleplay, promesses. Le résumé remplacera l'ancien sans rien perdre d'important. Réponds uniquement par le résumé, en français." },
+      { role: 'user', content: prev + 'Nouveaux échanges :\n' + recent }
+    ]);
+    if (res && res.trim()) { chat.summary = res.trim(); await saveChat(chat); }
+  } catch (e) {} finally { chat.summarizing = false; }
+}
+
+/* ---------------- rendu ---------------- */
+function applyTheme(theme) { document.documentElement.dataset.theme = THEMES[theme] ? theme : 'spatial'; }
+
+function renderSidebar() {
+  const q = ($('#globalSearch').value || '').toLowerCase().trim();
+  const list = $('#chatList');
+  list.innerHTML = '';
+  let chats = state.chats.slice().sort((a, b) => (b.pinned - a.pinned) || (b.updatedAt - a.updatedAt));
+  if (q) {
+    chats = chats.filter(c =>
+      c.title.toLowerCase().includes(q) ||
+      c.messages.some(m => (m.content || '').toLowerCase().includes(q)));
+  }
+  if (!chats.length) {
+    list.innerHTML = '<div style="padding:18px 10px;color:var(--muted);font-size:.84rem">' + (q ? 'Aucun chat ne correspond.' : 'Aucune conversation. Créez-en une !') + '</div>';
+    return;
+  }
+  for (const c of chats) {
+    const div = document.createElement('div');
+    div.className = 'chat-item' + (c.id === state.currentId ? ' active' : '');
+    let snip = '';
+    if (q) {
+      const m = c.messages.find(m => (m.content || '').toLowerCase().includes(q));
+      if (m) {
+        const i = m.content.toLowerCase().indexOf(q);
+        snip = '…' + m.content.slice(Math.max(0, i - 24), i + 40).replace(/\n/g, ' ') + '…';
+      }
+    }
+    div.innerHTML =
+      (c.pinned ? '<span class="pin-badge">📌</span>' : '') +
+      '<div style="flex:1;min-width:0"><div class="ci-title">' + esc(c.title) + '</div>' +
+      (snip ? '<div class="ci-snip">' + esc(snip) + '</div>' : '') + '</div>' +
+      '<div class="ci-btns">' +
+      '<button class="icon-btn' + (c.pinned ? ' pinned' : '') + '" data-act="pin" title="Épingler">' + (c.pinned ? '📌' : '📍') + '</button>' +
+      '<button class="icon-btn" data-act="del" title="Supprimer">🗑️</button></div>';
+    div.onclick = e => {
+      const act = e.target.dataset && e.target.dataset.act;
+      if (act === 'pin') { c.pinned = !c.pinned; saveChat(c); renderSidebar(); return; }
+      if (act === 'del') { deleteChat(c.id); return; }
+      openChat(c.id);
+      if (innerWidth <= 820) $('#sidebar').classList.add('hidden');
+    };
+    list.appendChild(div);
+  }
+}
+
+const STAR_SVG = '<svg viewBox="0 0 24 24"><path fill="var(--accent)" d="M12 0l2.6 8.2L24 12l-9.4 3.8L12 24l-2.6-8.2L0 12l9.4-3.8z"/></svg>';
+
+function renderHeader() {
+  const chat = currentChat();
+  $('#home').hidden = !!chat;
+  $('#messages').hidden = !chat;
+  $('#composer').hidden = !chat;
+  if (!chat) { $('#chatTitle').textContent = 'ASTRA'; return; }
+  $('#chatTitle').textContent = chat.title;
+  $('#themeSelect').value = chat.theme;
+  $('#toneSelect').value = chat.tone;
+  $('#toneSelect').style.display = chat.characterId ? 'none' : '';
+  $('#webToggle').classList.toggle('on', !!chat.web);
+  renderLengthBar();
+  renderCharBadge();
+}
+
+function renderLengthBar() {
+  const chat = currentChat(); if (!chat) return;
+  const bar = $('#lengthBar');
+  bar.innerHTML = '';
+  Object.keys(LENGTHS).forEach(k => {
+    const b = document.createElement('button');
+    b.className = 'len-btn' + (chat.length === k ? ' active' : '');
+    b.textContent = LENGTHS[k];
+    b.onclick = () => { chat.length = k; saveChat(chat); renderLengthBar(); };
+    bar.appendChild(b);
+  });
+  const web = document.createElement('button');
+  web.className = 'len-btn' + (chat.web ? ' active' : '');
+  web.id = 'webToggle';
+  web.textContent = '🌐 Chercher';
+  web.title = 'Consulter Wikipédia avant de répondre (sources citées)';
+  web.onclick = () => { chat.web = !chat.web; saveChat(chat); renderLengthBar(); };
+  bar.appendChild(web);
+}
+
+function renderCharBadge() {
+  const chat = currentChat(); if (!chat) return;
+  const badge = $('#charBadge');
+  const char = chat.characterId ? state.characters.find(c => c.id === chat.characterId) : null;
+  if (!char) { badge.className = ''; badge.innerHTML = ''; return; }
+  badge.className = 'show';
+  badge.innerHTML = '<span style="font-size:1.1rem">' + (char.emoji || '🎭') + '</span>' +
+    '<b style="color:var(--text)">' + esc(char.name) + '</b><span>roleplay actif</span>' +
+    '<button class="cb-remove" id="cbRemove">retirer</button>';
+  $('#cbRemove').onclick = () => { chat.characterId = null; saveChat(chat); renderHeader(); renderMessages(); };
+}
+
+function renderMessages() {
+  const chat = currentChat();
+  const box = $('#messages');
+  if (!chat) { box.innerHTML = ''; return; }
+  box.innerHTML = '';
+  chat.messages.forEach((m, i) => box.appendChild(msgEl(chat, m, i === chat.messages.length - 1)));
+  box.scrollTop = box.scrollHeight;
+}
+
+function msgEl(chat, m, isLast) {
+  const row = document.createElement('div');
+  row.className = 'msg-row ' + m.role;
+  row.dataset.id = m.id;
+  const av = document.createElement('div');
+  av.className = 'avatar';
+  av.innerHTML = m.role === 'assistant' ? STAR_SVG : '🧑';
+  const col = document.createElement('div');
+  col.className = 'msg-col';
+  const who = document.createElement('div');
+  who.className = 'msg-who';
+  const char = m.role === 'assistant' && chat.characterId ? state.characters.find(c => c.id === chat.characterId) : null;
+  who.textContent = m.role === 'user' ? 'Vous' : (char ? (char.emoji || '🎭') + ' ' + char.name : 'ASTRA');
+  const bub = document.createElement('div');
+  bub.className = 'msg-bubble' + (m.error ? ' msg-error' : '');
+  bub.dataset.role = 'bubble';
+  if (state.editingMsgId === m.id && m.role === 'user') {
+    bub.innerHTML = '<div class="edit-area"><textarea></textarea>' +
+      '<div class="edit-btns"><button class="small-btn" data-act="editSave">Enregistrer &amp; relancer</button>' +
+      '<button class="small-btn ghost" data-act="editCancel">Annuler</button></div></div>';
+    bub.querySelector('textarea').value = m.content;
+  } else {
+    let inner = '';
+    if (m.error) inner += '<div class="err-note">⚠️ ' + esc(m.error) + '</div>';
+    if (m.pending && !m.content) inner += '<span class="dots">ASTRA réfléchit</span>';
+    else inner += md(m.content) + (m.pending ? '<span class="dots"></span>' : '') + (m.stopped ? '<div style="color:var(--muted);font-size:.78rem;margin-top:6px">⏹ génération arrêtée</div>' : '');
+    bub.innerHTML = inner;
+  }
+  col.appendChild(who); col.appendChild(bub);
+  const acts = document.createElement('div');
+  acts.className = 'msg-actions';
+  const btn = (label, act, title) => {
+    const b = document.createElement('button');
+    b.textContent = label; b.dataset.act = act; if (title) b.title = title;
+    return b;
+  };
+  if (m.role === 'user') {
+    if (state.editingMsgId !== m.id) acts.appendChild(btn('✏️ Modifier', 'edit'));
+  } else if (m.pending) {
+    acts.appendChild(btn('⏹ Stop', 'stop'));
+  } else if (!m.error) {
+    if (isLast) acts.appendChild(btn('⏩ Continuer', 'continue', 'Reprendre la génération'));
+    acts.appendChild(btn('🔄 Régénérer', 'regen', "Générer une autre réponse à cet endroit"));
+  }
+  if (!m.pending && m.content) {
+    acts.appendChild(btn('📋 Copier', 'copy'));
+    acts.appendChild(btn('🗑️', 'delmsg', 'Supprimer ce message'));
+  }
+  col.appendChild(acts);
+  row.appendChild(av); row.appendChild(col);
+  return row;
+}
+
+function updateStreamingBubble(msg) {
+  const el = document.querySelector('.msg-row[data-id="' + msg.id + '"] [data-role="bubble"]');
+  if (!el) { renderMessages(); return; }
+  el.innerHTML = md(msg.content) + '<span class="dots"></span>';
+  const box = $('#messages');
+  if (box.scrollHeight - box.scrollTop - box.clientHeight < 160) box.scrollTop = box.scrollHeight;
+}
+
+/* ---------------- actions messages ---------------- */
+async function handleMsgAction(act, row) {
+  const chat = currentChat(); if (!chat) return;
+  const id = row.dataset.id;
+  const idx = chat.messages.findIndex(m => m.id === id);
+  if (idx < 0) return;
+  const m = chat.messages[idx];
+  if (act === 'copy') {
+    try { await navigator.clipboard.writeText(m.content); toast('Message copié ✅'); }
+    catch (e) { toast('Copie impossible dans ce navigateur'); }
+  } else if (act === 'stop') {
+    if (state.abort) state.abort.abort();
+  } else if (act === 'delmsg') {
+    chat.messages.splice(idx, 1); await saveChat(chat); renderMessages();
+  } else if (act === 'edit') {
+    state.editingMsgId = id; renderMessages();
+  } else if (act === 'editCancel') {
+    state.editingMsgId = null; renderMessages();
+  } else if (act === 'editSave') {
+    const val = row.querySelector('.edit-area textarea').value.trim();
+    if (!val) return;
+    m.content = val;
+    state.editingMsgId = null;
+    chat.messages.splice(idx + 1);
+    await saveChat(chat); renderMessages();
+    await generate(chat);
+  } else if (act === 'regen') {
+    if (state.generating) return;
+    chat.messages.splice(idx);
+    await saveChat(chat); renderMessages();
+    await generate(chat);
+  } else if (act === 'continue') {
+    if (state.generating) return;
+    await generateContinue(chat);
+  }
+}
+
+/* ---------------- génération ---------------- */
+function setGenerating(on) {
+  $('#sendBtn').style.display = on ? 'none' : '';
+  $('#stopBtn').style.display = on ? '' : 'none';
+  $('#input').placeholder = on ? 'ASTRA écrit… (bouton ■ pour arrêter)' : 'Écrivez à ASTRA…  (Entrée pour envoyer · Maj+Entrée : nouvelle ligne)';
+}
+
+async function send() {
+  if (state.generating) return;
+  const input = $('#input');
+  const text = input.value.trim();
+  if (!text) return;
+  let chat = currentChat();
+  if (!chat) chat = createChat();
+  input.value = ''; autoGrow(input);
+  chat.messages.push({ id: uid(), role: 'user', content: text, ts: Date.now() });
+  await saveChat(chat);
+  renderSidebar(); renderHeader();
+  await generate(chat);
+}
+
+async function generate(chat) {
+  if (state.generating) return;
+  state.generating = true;
+  setGenerating(true);
+  const placeholder = { id: uid(), role: 'assistant', content: '', ts: Date.now(), pending: true };
+  chat.messages.push(placeholder);
+  renderMessages();
+  state.abort = new AbortController();
+  let lastUserMsg = null;
+  for (let i = chat.messages.length - 1; i >= 0; i--) {
+    if (chat.messages[i].role === 'user') { lastUserMsg = chat.messages[i]; break; }
+  }
+  try {
+    let searchResults = null;
+    if (chat.web && lastUserMsg) {
+      placeholder.content = '🔎 Recherche sur Wikipédia…';
+      updateStreamingBubble(placeholder);
+      searchResults = await wikiSearch(lastUserMsg.content);
+    }
+    const msgs = buildMessages(chat, { excludeId: placeholder.id, searchResults: searchResults });
+    const out = await callAstra(msgs, {
+      signal: state.abort.signal,
+      onDelta: t => { placeholder.content = t; updateStreamingBubble(placeholder); },
+      onWait: s => { placeholder.content = '⏳ ' + s; updateStreamingBubble(placeholder); }
+    });
+    placeholder.content = out;
+    placeholder.pending = false;
+  } catch (e) {
+    placeholder.pending = false;
+    if (e.name === 'AbortError') {
+      placeholder.stopped = true;
+      if (!placeholder.content) placeholder.content = '⏹ Génération arrêtée.';
+    } else {
+      placeholder.content = '';
+      placeholder.error = 'Impossible de joindre le service : ' + e.message;
+    }
+  }
+  state.generating = false;
+  setGenerating(false);
+  await saveChat(chat);
+  renderMessages(); renderSidebar();
+  if (!placeholder.error) maybeSummarize(chat);
+}
+
+async function generateContinue(chat) {
+  if (state.generating) return;
+  const last = chat.messages[chat.messages.length - 1];
+  if (!last || last.role !== 'assistant') return;
+  state.generating = true;
+  setGenerating(true);
+  state.abort = new AbortController();
+  last.pending = true; last.stopped = false;
+  const orig = last.content;
+  renderMessages();
+  try {
+    const msgs = buildMessages(chat, {});
+    msgs.push({ role: 'user', content: "[CONTINUER] Reprends exactement là où tu t'es arrêtée, sans répéter ni reformuler ce qui précède. Continue le texte en cours." });
+    const out = await callAstra(msgs, {
+      signal: state.abort.signal,
+      onDelta: t => {
+        last.content = orig.replace(/\s*$/, '') + '\n' + String(t).replace(/^\s*/, '');
+        updateStreamingBubble(last);
+      },
+      onWait: s => { last.content = orig + '\n\n⏳ ' + s; updateStreamingBubble(last); }
+    });
+    last.content = orig.replace(/\s*$/, '') + '\n' + String(out).replace(/^\s*/, '');
+    last.pending = false;
+  } catch (e) {
+    last.pending = false;
+    if (e.name === 'AbortError') { last.stopped = true; last.content = orig; }
+    else { last.content = orig; toast('Continuation impossible : ' + e.message, 5000); }
+  }
+  state.generating = false;
+  setGenerating(false);
+  await saveChat(chat);
+  renderMessages();
+  maybeSummarize(chat);
+}
+
+/* ---------------- chats ---------------- */
+function createChat(opts) {
+  opts = opts || {};
+  const chat = {
+    id: uid(), title: 'Nouvelle conversation', createdAt: Date.now(), updatedAt: Date.now(),
+    pinned: false, messages: [], summary: '',
+    theme: state.settings.defaultTheme, tone: state.settings.defaultTone,
+    length: state.settings.defaultLength, characterId: null, web: !!opts.web
+  };
+  if (opts.characterId) chat.characterId = opts.characterId;
+  state.chats.unshift(chat);
+  dbPut('chats', chat);
+  state.currentId = chat.id;
+  applyTheme(chat.theme);
+  renderSidebar(); renderHeader(); renderMessages();
+  return chat;
+}
+function openChat(id) {
+  state.currentId = id;
+  state.editingMsgId = null;
+  const chat = currentChat();
+  if (chat) applyTheme(chat.theme);
+  renderSidebar(); renderHeader(); renderMessages();
+}
+async function deleteChat(id) {
+  const c = state.chats.find(x => x.id === id);
+  const ok = await confirmBox('Supprimer ?', 'Supprimer définitivement « ' + (c ? c.title : '') + ' » ?');
+  if (!ok) return;
+  state.chats = state.chats.filter(x => x.id !== id);
+  await dbDel('chats', id);
+  if (state.currentId === id) {
+    state.currentId = null;
+    applyTheme(state.settings.defaultTheme);
+    state.editingMsgId = null;
+  }
+  renderSidebar(); renderHeader();
+}
+
+/* ---------------- personnages ---------------- */
+function renderCharList() {
+  const box = $('#charList');
+  box.innerHTML = '';
+  const chat = currentChat();
+  $('#charCancelPick').hidden = !(chat && chat.characterId);
+  for (const c of state.characters) {
+    const div = document.createElement('div');
+    div.className = 'char-card';
+    div.innerHTML =
+      '<div class="char-avatar" style="background:' + esc(c.color || '#888') + '22;border-color:' + esc(c.color || '#888') + '">' + (c.emoji || '🎭') + '</div>' +
+      '<div class="char-info"><div class="cn">' + esc(c.name) + (chat && chat.characterId === c.id ? ' <span style="color:var(--accent2);font-size:.72rem">● actif</span>' : '') + '</div>' +
+      '<div class="cu">' + esc(c.universe || '') + '</div>' +
+      '<div class="cd">' + esc((c.description || '').slice(0, 140)) + '</div></div>' +
+      '<div class="char-actions">' +
+      '<button class="pill-btn" data-act="use">' + (chat && chat.characterId === c.id ? 'Retirer' : 'Jouer') + '</button>' +
+      '<button class="pill-btn" data-act="edit">Modifier</button>' +
+      '<button class="pill-btn danger" data-act="del">Supprimer</button></div>';
+    div.onclick = async e => {
+      const act = e.target.dataset && e.target.dataset.act;
+      if (!act) return;
+      if (act === 'use') {
+        const ch = currentChat() || createChat();
+        ch.characterId = ch.characterId === c.id ? null : c.id;
+        await saveChat(ch);
+        renderHeader();
+        if (ch.characterId === c.id && ch.messages.length === 0 && c.greeting) {
+          ch.messages.push({ id: uid(), role: 'assistant', content: c.greeting, ts: Date.now() });
+          await saveChat(ch); renderMessages();
+        }
+        $('#charModal').close();
+      } else if (act === 'edit') {
+        openCharEditor(c);
+      } else if (act === 'del') {
+        const ok = await confirmBox('Supprimer le personnage ?', 'Supprimer « ' + c.name + ' » ? Les conversations existantes ne sont pas supprimées.');
+        if (ok) {
+          state.characters = state.characters.filter(x => x.id !== c.id);
+          await dbDel('characters', c.id);
+          renderCharList();
+        }
+      }
+    };
+    box.appendChild(div);
+  }
+  if (!state.characters.length) box.innerHTML = '<div style="color:var(--muted);padding:10px">Aucun personnage. Créez le vôtre !</div>';
+}
+let editingCharId = null;
+function openCharEditor(char) {
+  editingCharId = char ? char.id : null;
+  $('#charEditTitle').textContent = char ? 'Modifier : ' + char.name : 'Nouveau personnage';
+  $('#cfName').value = char ? char.name : '';
+  $('#cfEmoji').value = char ? char.emoji || '' : '';
+  $('#cfColor').value = char ? char.color || '#8b7cf7' : '#8b7cf7';
+  $('#cfUniverse').value = char ? char.universe || '' : '';
+  $('#cfDesc').value = char ? char.description || '' : '';
+  $('#cfPers').value = char ? char.personality || '' : '';
+  $('#cfGreet').value = char ? char.greeting || '' : '';
+  $('#charEditModal').showModal();
+}
+async function saveCharFromForm() {
+  const name = $('#cfName').value.trim();
+  if (!name) { toast('Le nom est obligatoire'); return; }
+  const data = {
+    id: editingCharId || uid(), name: name,
+    emoji: $('#cfEmoji').value.trim() || '🎭', color: $('#cfColor').value,
+    universe: $('#cfUniverse').value.trim(), description: $('#cfDesc').value.trim(),
+    personality: $('#cfPers').value.trim(), greeting: $('#cfGreet').value.trim(),
+    isPreset: false
+  };
+  const existing = state.characters.find(c => c.id === data.id);
+  if (existing) Object.assign(existing, data, { isPreset: existing.isPreset });
+  else state.characters.push(data);
+  await dbPut('characters', data);
+  $('#charEditModal').close();
+  renderCharList();
+  toast('Personnage enregistré ✅');
+}
+
+/* ---------------- export / import ---------------- */
+function download(filename, content, type) {
+  const blob = new Blob([content], { type: type || 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+function exportChat(chat) {
+  const safe = chat.title.replace(/[^\w\- ]+/g, '').trim().slice(0, 40) || 'conversation';
+  download('ASTRA-' + safe + '.json', JSON.stringify({ version: 1, chats: [chat] }, null, 2));
+  const txt = chat.title + '\n' + '='.repeat(Math.max(3, chat.title.length)) + '\n\n' +
+    chat.messages.map(m => (m.role === 'user' ? 'VOUS' : 'ASTRA') + ' — ' + new Date(m.ts || Date.now()).toLocaleString('fr-FR') + '\n\n' + m.content).join('\n\n' + '-'.repeat(50) + '\n\n');
+  download('ASTRA-' + safe + '.txt', txt, 'text/plain;charset=utf-8');
+  toast('Conversation exportée (.json + .txt) ⬇️');
+}
+async function exportAll() {
+  const data = { version: 1, exportedAt: new Date().toISOString(), chats: state.chats, characters: state.characters, settings: state.settings };
+  download('ASTRA-sauvegarde-' + new Date().toISOString().slice(0, 10) + '.json', JSON.stringify(data, null, 2));
+  toast('Sauvegarde complète exportée ⬇️');
+}
+async function importData(file) {
+  try {
+    const data = JSON.parse(await file.text());
+    if (!Array.isArray(data.chats)) throw new Error('format invalide');
+    let n = 0;
+    for (const c of data.chats) {
+      if (!c.id || !Array.isArray(c.messages)) continue;
+      const i = state.chats.findIndex(x => x.id === c.id);
+      if (i >= 0) state.chats[i] = c; else state.chats.push(c);
+      await dbPut('chats', c); n++;
+    }
+    (data.characters || []).forEach(ch => { dbPut('characters', ch); if (!state.characters.find(x => x.id === ch.id)) state.characters.push(ch); });
+    renderSidebar(); renderCharList();
+    toast(n + ' conversation(s) importée(s) ✅');
+  } catch (e) { toast('Import impossible : ' + e.message, 5000); }
+}
+
+/* ---------------- PIN ---------------- */
+async function hashPin(pin, salt) {
+  const data = new TextEncoder().encode(salt + ':' + pin);
+  if (crypto.subtle) {
+    const buf = await crypto.subtle.digest('SHA-256', data);
+    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+  let h = 0;
+  const s = salt + ':' + pin;
+  for (let i = 0; i < s.length; i++) { h = (h * 31 + s.charCodeAt(i)) | 0; }
+  return 'f' + (h >>> 0).toString(16);
+}
+async function setPinFlow() {
+  const pin = prompt('Choisissez un code PIN (4 à 12 caractères) :');
+  if (!pin) return;
+  if (pin.length < 4) { toast('PIN trop court (4 caractères minimum)'); return; }
+  const salt = uid();
+  const hash = await hashPin(pin, salt);
+  state.settings.pin = { salt: salt, hash: hash };
+  await saveSettings();
+  renderPinBtn();
+  toast('PIN activé 🔒');
+}
+async function removePin() {
+  const ok = await confirmBox('Désactiver le PIN ?', "ASTRA ne sera plus verrouillée à l'ouverture.");
+  if (!ok) return;
+  state.settings.pin = null;
+  await saveSettings();
+  renderPinBtn();
+}
+function renderPinBtn() {
+  $('#pinBtn').textContent = state.settings.pin ? 'Désactiver' : 'Définir…';
+  $('#pinBtn').onclick = state.settings.pin ? removePin : setPinFlow;
+}
+function lockScreen() {
+  $('#lockScreen').classList.add('show');
+  $('#lockInput').value = ''; $('#lockMsg').textContent = '';
+  setTimeout(() => $('#lockInput').focus(), 50);
+}
+async function tryUnlock() {
+  const pin = $('#lockInput').value;
+  if (!pin) return;
+  const p = state.settings.pin;
+  if (await hashPin(pin, p.salt) === p.hash) {
+    $('#lockScreen').classList.remove('show');
+  } else {
+    $('#lockMsg').textContent = 'Code incorrect.';
+    $('#lockInput').value = '';
+  }
+}
+
+/* ---------------- purge ---------------- */
+async function purgeAll() {
+  const ok1 = await confirmBox('Tout effacer ?', 'Cette action supprime DÉFINITIVEMENT toutes les conversations, tous les personnages et tous les réglages de cet appareil. Continuer ?');
+  if (!ok1) return;
+  const ok2 = await confirmBox('Dernière confirmation', 'Vraiment tout effacer ? Cette action est irréversible.');
+  if (!ok2) return;
+  await dbClear('chats'); await dbClear('characters'); await dbClear('kv');
+  state.chats = []; state.characters = [];
+  state.settings = { defaultLength: 'standard', defaultTone: 'chaleureux', defaultTheme: 'spatial', pin: null };
+  state.currentId = null;
+  applyTheme('spatial');
+  renderSidebar(); renderHeader(); renderPinBtn();
+  toast('Tout a été effacé.');
+}
+
+/* ---------------- étoiles ---------------- */
+const cv = $('#stars'), ctx = cv.getContext('2d');
+let starsArr = [];
+function initStars() {
+  cv.width = innerWidth; cv.height = innerHeight;
+  starsArr = [];
+  for (let i = 0; i < 170; i++) {
+    starsArr.push({
+      x: Math.random() * cv.width, y: Math.random() * cv.height,
+      r: Math.random() * 1.3 + 0.3, tw: Math.random() * Math.PI * 2,
+      sp: Math.random() * 0.02 + 0.006, drift: Math.random() * 0.03 + 0.008
+    });
+  }
+}
+function starTick() {
+  requestAnimationFrame(starTick);
+  if (document.documentElement.dataset.theme !== 'spatial') return;
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  for (const s of starsArr) {
+    s.tw += s.sp; s.y += s.drift;
+    if (s.y > cv.height) s.y = 0;
+    ctx.globalAlpha = 0.25 + 0.7 * Math.abs(Math.sin(s.tw));
+    ctx.fillStyle = '#cfd3ff';
+    ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, 7); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+/* ---------------- init ---------------- */
+function autoGrow(ta) { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 180) + 'px'; }
+
+function fillSelect(sel, map, current) {
+  sel.innerHTML = '';
+  Object.keys(map).forEach(k => {
+    const o = document.createElement('option');
+    o.value = k; o.textContent = map[k];
+    sel.appendChild(o);
+  });
+  if (current) sel.value = current;
+}
+
+async function init() {
+  db = await openDB();
+  state.chats = (await dbAll('chats')) || [];
+  state.characters = (await dbAll('characters')) || [];
+  const savedSettings = await dbKvGet('settings');
+  if (savedSettings) state.settings = Object.assign(state.settings, savedSettings);
+  if (!state.characters.length) {
+    for (const c of PRESET_CHARACTERS) { await dbPut('characters', c); state.characters.push(c); }
+  }
+  state.chats.sort((a, b) => (b.pinned - a.pinned) || (b.updatedAt - a.updatedAt));
+
+  fillSelect($('#themeSelect'), THEMES);
+  fillSelect($('#toneSelect'), TONES);
+  fillSelect($('#setLength'), LENGTHS, state.settings.defaultLength);
+  fillSelect($('#setTone'), TONES, state.settings.defaultTone);
+  fillSelect($('#setTheme'), THEMES, state.settings.defaultTheme);
+
+  applyTheme(state.settings.defaultTheme);
+  renderSidebar(); renderHeader(); renderPinBtn();
+  initStars(); starTick();
+
+  if (state.settings.pin) lockScreen();
+
+  $('#newChatBtn').onclick = () => { createChat(); $('#input').focus(); if (innerWidth <= 820) $('#sidebar').classList.add('hidden'); };
+  $('#burger').onclick = () => $('#sidebar').classList.toggle('hidden');
+  $('#closeSide').onclick = () => $('#sidebar').classList.add('hidden');
+  $('#globalSearch').oninput = renderSidebar;
+
+  $('#chatTitle').onclick = () => {
+    const chat = currentChat(); if (!chat) return;
+    $('#renameInput').value = chat.title;
+    $('#renameModal').showModal();
+    $('#renameInput').focus();
+  };
+  $('#renameSaveBtn').onclick = async () => {
+    const chat = currentChat(); if (!chat) return;
+    const v = $('#renameInput').value.trim();
+    if (v) { chat.title = v; await saveChat(chat); renderSidebar(); renderHeader(); }
+    $('#renameModal').close();
+  };
+  $('#renameInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('#renameSaveBtn').click(); });
+
+  $('#themeSelect').onchange = async e => {
+    const chat = currentChat(); if (!chat) return;
+    chat.theme = e.target.value; await saveChat(chat); applyTheme(chat.theme);
+  };
+  $('#toneSelect').onchange = async e => {
+    const chat = currentChat(); if (!chat) return;
+    chat.tone = e.target.value; await saveChat(chat);
+  };
+  $('#deleteChatBtn').onclick = () => { const c = currentChat(); if (c) deleteChat(c.id); };
+  $('#exportBtn').onclick = () => { const c = currentChat(); if (c) exportChat(c); };
+
+  $('#chipTalk').onclick = () => { createChat(); $('#input').focus(); };
+  $('#chipRole').onclick = () => { renderCharList(); $('#charModal').showModal(); };
+  $('#chipSearch').onclick = () => { createChat({ web: true }); $('#input').focus(); };
+  $('#homeInput').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      const t = $('#homeInput').value.trim();
+      if (!t) return;
+      createChat();
+      $('#input').value = t; $('#homeInput').value = '';
+      send();
+    }
+  });
+
+  const input = $('#input');
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+  });
+  input.addEventListener('input', () => autoGrow(input));
+  $('#sendBtn').onclick = send;
+  $('#stopBtn').onclick = () => { if (state.abort) state.abort.abort(); };
+
+  $('#messages').addEventListener('click', e => {
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    const row = b.closest('.msg-row');
+    handleMsgAction(b.dataset.act, row);
+  });
+
+  $('#charactersBtn').onclick = () => { renderCharList(); $('#charModal').showModal(); };
+  $('#charNewBtn').onclick = () => openCharEditor(null);
+  $('#charSaveBtn').onclick = saveCharFromForm;
+  $('#charCancelPick').onclick = async () => {
+    const chat = currentChat();
+    if (chat && chat.characterId) { chat.characterId = null; await saveChat(chat); renderHeader(); }
+    $('#charModal').close();
+  };
+
+  $('#settingsBtn').onclick = () => $('#settingsModal').showModal();
+  $('#setLength').onchange = e => { state.settings.defaultLength = e.target.value; saveSettings(); };
+  $('#setTone').onchange = e => { state.settings.defaultTone = e.target.value; saveSettings(); };
+  $('#setTheme').onchange = e => { state.settings.defaultTheme = e.target.value; saveSettings(); if (!currentChat()) applyTheme(e.target.value); };
+  $('#exportAllBtn').onclick = exportAll;
+  $('#importBtn').onclick = () => $('#importFile').click();
+  $('#importFile').onchange = e => { if (e.target.files[0]) importData(e.target.files[0]); e.target.value = ''; };
+  $('#purgeBtn').onclick = purgeAll;
+
+  $('#unlockBtn').onclick = tryUnlock;
+  $('#lockInput').addEventListener('keydown', e => { if (e.key === 'Enter') tryUnlock(); });
+}
+init();
+</script>
+</body>
+</html>

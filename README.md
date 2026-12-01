@@ -1,0 +1,33 @@
+# ASTRA ⭐
+
+**ASTRA** est une intelligence artificielle francophone qui tient dans **un seul fichier** (`index.html`).
+Aucune installation, aucun compte, aucun téléchargement : ouvrez le fichier dans un navigateur, c'est tout.
+
+## Fonctionnalités
+
+- **Mémoire infinie** — tout l'historique est conservé localement (IndexedDB) et transmis à l'IA ; compression silencieuse du contexte si la conversation devient immense, sans jamais perdre un message.
+- **Plusieurs chats** — illimités, renommables, épinglables, avec recherche globale (titres **et** contenu) et export/import (.json + .txt).
+- **Longueur de réponse réglable** — Court · Standard · Long · Très long, par conversation + défaut global, avec bouton **Continuer** et **Stop**.
+- **Discussion** — réponses en streaming, rendu Markdown soigné (titres, listes, tableaux, code), régénérer / modifier / copier / supprimer chaque message.
+- **Connaissances vraies** — bouton **🌐 Chercher** : ASTRA consulte Wikipédia avant de répondre et cite ses sources.
+- **Roleplay** — créateur de personnages complets (vie réelle, fandoms, fiction totale) + 4 personnages d'exemple préinstallés.
+- **Toujours en français** — maîtrise aussi l'anglais, le russe, le polonais, l'italien et l'arabe sur demande.
+- **Personnalisation** — 5 thèmes par conversation (Sombre spatial, Professionnel, Writing, Minimaliste, Dark Academia) et 3 tons (Professionnel, Chaleureux, Bestie fangirl).
+- **Vie privée** — tout reste sur votre appareil ; code PIN optionnel ; bouton « tout effacer ».
+
+## Utilisation
+
+1. Ouvrez `index.html` dans n'importe quel navigateur moderne — ou hébergez-le (GitHub Pages, Netlify…) pour y accéder de partout.
+2. Écrivez. C'est tout.
+
+## Moteur & limites
+
+- L'IA tourne via l'API gratuite **Pollinations.ai** (sans clé, sans inscription).
+- En accès gratuit, le service limite le débit (environ 1 réponse toutes les 45 s par IP) et peut être momentanément saturé : **ASTRA réessaie automatiquement toute seule** et affiche un compte à rebours.
+- Aucun filtre n'a été ajouté par ASTRA ; seuls les garde-fous internes du modèle s'appliquent.
+
+## Technique
+
+- Fichier unique : HTML + CSS + JavaScript, zéro dépendance, zéro build.
+- Données : IndexedDB (`astra-db`) — conversations, personnages, réglages, code PIN (hashé en SHA-256).
+- Export de sauvegarde complète possible depuis ⚙️ Paramètres.
