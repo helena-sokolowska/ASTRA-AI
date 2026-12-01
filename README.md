@@ -22,8 +22,9 @@ Aucune installation, aucun compte, aucun téléchargement : ouvrez le fichier da
 
 ## Moteur & limites
 
-- L'IA tourne via l'API gratuite **Pollinations.ai** (sans clé, sans inscription).
-- En accès gratuit, le service limite le débit (environ 1 réponse toutes les 45 s par IP) et peut être momentanément saturé : **ASTRA réessaie automatiquement toute seule** et affiche un compte à rebours.
+- L'IA tourne via **OVHcloud AI Endpoints** (européen, sans clé, sans inscription, contexte 131 000 tokens : l'historique complet de la conversation est envoyé à chaque message, sans résumé ni troncature) avec `gpt-oss-120b`, rotation automatique vers d'autres modèles en cas de saturation.
+- Si OVH est indisponible, **bascule automatique** vers l'API gratuite **Pollinations.ai** (sans clé) avec contexte réduit.
+- Limites anonymes : 2 requêtes/minute par modèle chez OVH (rotation de modèles en cas de 429), environ 1 réponse/45 s chez Pollinations. ASTRA réessaie et bascule automatiquement, avec compte à rebours affiché.
 - Aucun filtre n'a été ajouté par ASTRA ; seuls les garde-fous internes du modèle s'appliquent.
 
 ## Technique

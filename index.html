@@ -412,8 +412,27 @@ const LENGTH_DESC = {
   long: "Réponds de façon développée : structure ton propos avec des titres ou des listes quand c'est pertinent, vise environ 600 à 1000 mots.",
   treslong: "Produis un texte très long, riche et structuré (2000 mots ou plus) : titres, sections, exemples, détails. Va au bout du sujet sans te limiter. Si tu atteins une limite de longueur, termine simplement ta phrase en cours : l'utilisateur dispose d'un bouton « Continuer »."
 };
-const API_URL = 'https://text.pollinations.ai/openai';
-const MODEL = 'openai';
+const PROVIDERS = [
+  { id: 'OVH', url: 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions',
+    models: ['gpt-oss-120b', 'Mistral-Small-3.2-24B-Instruct-2506', 'Qwen3.5-397B-A17B'],
+    budget: 250000 },
+  { id: 'Pollinations', url: 'https://text.pollinations.ai/openai',
+    models: ['openai'],
+    budget: 11000 }
+];
+let providerCache = null;
+async function resolveProvider() {
+  if (providerCache) return providerCache;
+  try {
+    const r = await fetch(PROVIDERS[0].url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: PROVIDERS[0].models[0], messages: [{ role: 'user', content: 'ping' }], max_tokens: 1 })
+    });
+    providerCache = (r.status === 401 || r.status === 403) ? PROVIDERS[1] : PROVIDERS[0];
+  } catch (e) { providerCache = PROVIDERS[1]; }
+  return providerCache;
+}
 
 /* ---------------- comptes & synchro (Firebase) ----------------
    La config ci-dessous est un identifiant public côté client (sans risque,
@@ -623,45 +642,55 @@ async function callAstra(messages, opts) {
   opts = opts || {};
   const signal = opts.signal, onDelta = opts.onDelta, onWait = opts.onWait;
   const MAX_TRIES = 6;
+  const active = opts.provider || await resolveProvider();
+  const chain = [active].concat(PROVIDERS.filter(p => p !== active));
   let lastErr = '';
-  for (let attempt = 0; attempt < MAX_TRIES; attempt++) {
-    try {
-      const r = await fetch(API_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: signal,
-        body: JSON.stringify({ model: MODEL, messages: messages, stream: !!onDelta, referrer: 'astra-app' })
-      });
-      if (r.ok) {
-        if (!onDelta) { const j = await r.json(); return j.choices[0].message.content; }
-        return await readStream(r, onDelta);
+  for (let pi = 0; pi < chain.length; pi++) {
+    const p = chain[pi];
+    for (let mi = 0; mi < p.models.length; mi++) {
+      for (let attempt = 0; attempt < MAX_TRIES; attempt++) {
+        try {
+          const r = await fetch(p.url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: signal,
+            body: JSON.stringify({ model: p.models[mi], messages: messages, stream: !!onDelta, referrer: 'astra-app' })
+          });
+          if (r.ok) {
+            if (!onDelta) { const j = await r.json(); return j.choices[0].message.content; }
+            return await readStream(r, onDelta);
+          }
+          const txt = await r.text();
+          let msg = txt.slice(0, 300);
+          try { msg = JSON.parse(txt).error.message || msg; } catch (e) {}
+          lastErr = msg;
+          if (/too long|prompt length|context length/i.test(msg)) {
+            if (pi + 1 < chain.length) break;
+            const err = new Error('Conversation trop longue pour le service gratuit. Commence une nouvelle conversation — tout ton historique reste chez toi.');
+            err.name = 'PromptTooLong'; throw err;
+          }
+          if (r.status === 402 || r.status === 429 || r.status === 503 || r.status === 502) {
+            if (r.status === 429 && mi + 1 < p.models.length) break;
+            let wait = 15 + attempt * 10;
+            const m = /(\d+)\s*second/i.exec(msg);
+            if (r.status === 402 && m) wait = parseInt(m[1], 10) + 2;
+            if (onWait) onWait('Service gratuit saturé — nouvelle tentative dans ' + wait + ' s… (' + (attempt + 1) + '/' + MAX_TRIES + ')');
+            await sleep(wait * 1000, signal);
+            continue;
+          }
+          throw new Error(msg);
+        } catch (e) {
+          if (e.name === 'AbortError' || e.name === 'PromptTooLong') throw e;
+          lastErr = e.message;
+          if (e instanceof TypeError) break;
+          if (attempt === MAX_TRIES - 1) break;
+          if (onWait) onWait('Reconnexion dans 10 s… (' + (attempt + 1) + '/' + MAX_TRIES + ')');
+          await sleep(10000, signal);
+        }
       }
-      const txt = await r.text();
-      let msg = txt.slice(0, 300);
-      try { msg = JSON.parse(txt).error.message || msg; } catch (e) {}
-      lastErr = msg;
-      if (/too long|16.?000|prompt length|context length/i.test(msg)) {
-        const err = new Error('Conversation trop longue pour le service gratuit (16 000 caractères max par envoi). Réduis la longueur des messages ou commence une nouvelle conversation — ta mémoire longue est conservée.');
-        err.name = 'PromptTooLong'; throw err;
-      }
-      if (r.status === 402 || r.status === 429 || r.status === 503 || r.status === 502) {
-        let wait = 15 + attempt * 10;
-        const m = /(\d+)\s*second/i.exec(msg);
-        if (r.status === 402 && m) wait = parseInt(m[1], 10) + 2;
-        if (onWait) onWait('Service gratuit saturé — nouvelle tentative dans ' + wait + ' s… (' + (attempt + 1) + '/' + MAX_TRIES + ')');
-        await sleep(wait * 1000, signal);
-        continue;
-      }
-      throw new Error(msg);
-    } catch (e) {
-      if (e.name === 'AbortError' || e.name === 'PromptTooLong') throw e;
-      lastErr = e.message;
-      if (attempt === MAX_TRIES - 1) throw new Error(lastErr || 'Erreur réseau');
-      if (onWait) onWait('Reconnexion dans 10 s… (' + (attempt + 1) + '/' + MAX_TRIES + ')');
-      await sleep(10000, signal);
     }
   }
-  throw new Error('Service indisponible après ' + MAX_TRIES + ' tentatives. ' + lastErr);
+  throw new Error(lastErr || 'Service indisponible.');
 }
 
 /* ---------------- recherche web ---------------- */
@@ -705,13 +734,12 @@ function systemPrompt(chat, searchResults) {
   parts.push('LONGUEUR : ' + (LENGTH_DESC[chat.length] || LENGTH_DESC.standard));
   parts.push("FORMAT : utilise le Markdown (titres, listes, tableaux, gras, blocs de code) dès que c'est pertinent, pour des réponses belles et bien structurées. Ne t'excuse pas inutilement. Sois honnête : si tu n'es pas certaine d'un fait, dis-le et suggère d'activer la recherche 🌐.");
   if (searchResults) parts.push("RÉSULTATS DE RECHERCHE WIKIPÉDIA (fournis-les à l'utilisateur s'ils sont pertinents, et cite les sources sous forme de liens Markdown en fin de réponse) :\n" + searchResults);
-  if (chat.summary) parts.push("MÉMOIRE LONGUE — résumé des échanges plus anciens de cette conversation (considère que tu t'en souviens parfaitement) :\n" + chat.summary);
   return parts.join('\n\n');
 }
 function buildMessages(chat, opts) {
   opts = opts || {};
   const sys = systemPrompt(chat, opts.searchResults);
-  const API_LIMIT = 11000;
+  const API_LIMIT = opts.budget || 11000;
   let budget = API_LIMIT - sys.length - 200;
   if (budget < 1200) budget = 1200;
   let hist = chat.messages.filter(m => !m.error && m.content && m.id !== opts.excludeId);
@@ -726,31 +754,6 @@ function buildMessages(chat, opts) {
     }
   }
   return [{ role: 'system', content: sys }].concat(hist.map(m => ({ role: m.role, content: m.content.slice(0, Math.max(1000, budget - 200)) })));
-}
-
-/* ---------------- mémoire longue (compression silencieuse) ---------------- */
-async function maybeSummarize(chat) {
-  const total = chat.messages.reduce((a, m) => a + (m.content || '').length, 0);
-  if (total < 14000 || chat.summarizing) return;
-  chat.summarizing = true;
-  try {
-    const parts = [];
-    let acc = 0;
-    for (let i = chat.messages.length - 1; i >= 0; i--) {
-      const m = chat.messages[i];
-      if (!m.content) continue;
-      const piece = (m.role === 'user' ? 'Utilisateur : ' : 'ASTRA : ') + m.content.slice(0, 1500) + '\n\n';
-      if (acc + piece.length > 8000) break;
-      acc += piece.length;
-      parts.unshift(piece);
-    }
-    const prev = chat.summary ? 'Résumé actuel :\n' + chat.summary + '\n\n' : '';
-    const res = await callAstra([
-      { role: 'system', content: "Tu compresses la mémoire d'une conversation entre un utilisateur et ASTRA. Produis un résumé dense et structuré qui conserve TOUT : faits, noms, dates, décisions, préférences de l'utilisateur, état du roleplay, promesses. Le résumé remplacera l'ancien sans rien perdre d'important. Réponds uniquement par le résumé, en français." },
-      { role: 'user', content: prev + 'Nouveaux échanges :\n' + parts.join('') }
-    ]);
-    if (res && res.trim()) { chat.summary = res.trim(); await saveChat(chat); }
-  } catch (e) {} finally { chat.summarizing = false; }
 }
 
 /* ---------------- rendu ---------------- */
@@ -1018,8 +1021,10 @@ async function generate(chat) {
       updateStreamingBubble(placeholder);
       searchResults = await wikiSearch(lastUserMsg.content);
     }
-    const msgs = buildMessages(chat, { excludeId: placeholder.id, searchResults: searchResults });
+    const provider = await resolveProvider();
+    const msgs = buildMessages(chat, { excludeId: placeholder.id, searchResults: searchResults, budget: provider.budget });
     const out = await callAstra(msgs, {
+      provider: provider,
       signal: state.abort.signal,
       onDelta: t => { placeholder.content = t; updateStreamingBubble(placeholder); },
       onWait: s => { placeholder.content = '⏳ ' + s; updateStreamingBubble(placeholder); }
@@ -1040,7 +1045,6 @@ async function generate(chat) {
   setGenerating(false);
   await saveChat(chat);
   renderMessages(); renderSidebar();
-  if (!placeholder.error) maybeSummarize(chat);
 }
 
 async function generateContinue(chat) {
@@ -1054,9 +1058,11 @@ async function generateContinue(chat) {
   const orig = last.content;
   renderMessages();
   try {
-    const msgs = buildMessages(chat, {});
+    const provider = await resolveProvider();
+    const msgs = buildMessages(chat, { budget: provider.budget });
     msgs.push({ role: 'user', content: "[CONTINUER] Reprends exactement là où tu t'es arrêtée, sans répéter ni reformuler ce qui précède. Continue le texte en cours." });
     const out = await callAstra(msgs, {
+      provider: provider,
       signal: state.abort.signal,
       onDelta: t => {
         last.content = orig.replace(/\s*$/, '') + '\n' + String(t).replace(/^\s*/, '');
@@ -1075,7 +1081,6 @@ async function generateContinue(chat) {
   setGenerating(false);
   await saveChat(chat);
   renderMessages();
-  maybeSummarize(chat);
 }
 
 /* ---------------- chats ---------------- */
@@ -1083,7 +1088,7 @@ function createChat(opts) {
   opts = opts || {};
   const chat = {
     id: uid(), title: 'Nouvelle conversation', createdAt: Date.now(), updatedAt: Date.now(),
-    pinned: false, messages: [], summary: '',
+    pinned: false, messages: [],
     theme: state.settings.defaultTheme, tone: state.settings.defaultTone,
     length: state.settings.defaultLength, characterId: null, personaId: null, web: !!opts.web
   };
