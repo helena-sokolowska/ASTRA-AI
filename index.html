@@ -1315,7 +1315,7 @@ async function purgeAll() {
 }
 
 /* ---------------- étoiles ---------------- */
-const cv = $('#stars'), ctx = cv.getContext('2d');
+const cv = $('#stars'), ctx = (cv.getContext && cv.getContext('2d')) || null;
 let starsArr = [];
 function initStars() {
   cv.width = innerWidth; cv.height = innerHeight;
@@ -1330,7 +1330,7 @@ function initStars() {
 }
 function starTick() {
   requestAnimationFrame(starTick);
-  if (document.documentElement.dataset.theme !== 'spatial') return;
+  if (!ctx || document.documentElement.dataset.theme !== 'spatial') return;
   ctx.clearRect(0, 0, cv.width, cv.height);
   for (const s of starsArr) {
     s.tw += s.sp; s.y += s.drift;
