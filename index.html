@@ -784,12 +784,13 @@ function renderHeader() {
   $('#messages').hidden = !chat;
   $('#composer').hidden = !chat;
   if (!chat) { $('#chatTitle').textContent = 'ASTRA'; return; }
+  renderLengthBar();
   $('#chatTitle').textContent = chat.title;
   $('#themeSelect').value = chat.theme;
   $('#toneSelect').value = chat.tone;
   $('#toneSelect').style.display = chat.characterId ? 'none' : '';
-  $('#webToggle').classList.toggle('on', !!chat.web);
-  renderLengthBar();
+  const wb = $('#webToggle');
+  if (wb) wb.classList.toggle('on', !!chat.web);
   renderCharBadge();
 }
 
