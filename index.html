@@ -608,6 +608,7 @@ function confirmBox(title, text) {
 
 /* ---------------- API Pollinations ---------------- */
 function sleep(ms, signal) {
+  if (globalThis.__ASTRA_TEST__) ms = 5;
   return new Promise((res, rej) => {
     const t = setTimeout(res, ms);
     if (signal) signal.addEventListener('abort', () => { clearTimeout(t); rej(Object.assign(new Error('aborted'), { name: 'AbortError' })); }, { once: true });
@@ -641,12 +642,14 @@ async function readStream(r, onDelta) {
 async function callAstra(messages, opts) {
   opts = opts || {};
   const signal = opts.signal, onDelta = opts.onDelta, onWait = opts.onWait;
+  const build = opts.rebuild || (() => messages);
   const MAX_TRIES = 6;
   const active = opts.provider || await resolveProvider();
   const chain = [active].concat(PROVIDERS.filter(p => p !== active));
   let lastErr = '';
   for (let pi = 0; pi < chain.length; pi++) {
     const p = chain[pi];
+    const msgs = build(p);
     for (let mi = 0; mi < p.models.length; mi++) {
       for (let attempt = 0; attempt < MAX_TRIES; attempt++) {
         try {
@@ -654,7 +657,7 @@ async function callAstra(messages, opts) {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             signal: signal,
-            body: JSON.stringify({ model: p.models[mi], messages: messages, stream: !!onDelta, referrer: 'astra-app' })
+            body: JSON.stringify({ model: p.models[mi], messages: msgs, stream: !!onDelta, referrer: 'astra-app' })
           });
           if (r.ok) {
             if (!onDelta) { const j = await r.json(); return j.choices[0].message.content; }
@@ -1022,9 +1025,9 @@ async function generate(chat) {
       searchResults = await wikiSearch(lastUserMsg.content);
     }
     const provider = await resolveProvider();
-    const msgs = buildMessages(chat, { excludeId: placeholder.id, searchResults: searchResults, budget: provider.budget });
-    const out = await callAstra(msgs, {
+    const out = await callAstra(null, {
       provider: provider,
+      rebuild: p => buildMessages(chat, { excludeId: placeholder.id, searchResults: searchResults, budget: p.budget }),
       signal: state.abort.signal,
       onDelta: t => { placeholder.content = t; updateStreamingBubble(placeholder); },
       onWait: s => { placeholder.content = '⏳ ' + s; updateStreamingBubble(placeholder); }
@@ -1059,10 +1062,13 @@ async function generateContinue(chat) {
   renderMessages();
   try {
     const provider = await resolveProvider();
-    const msgs = buildMessages(chat, { budget: provider.budget });
-    msgs.push({ role: 'user', content: "[CONTINUER] Reprends exactement là où tu t'es arrêtée, sans répéter ni reformuler ce qui précède. Continue le texte en cours." });
-    const out = await callAstra(msgs, {
+    const out = await callAstra(null, {
       provider: provider,
+      rebuild: p => {
+        const m = buildMessages(chat, { budget: p.budget });
+        m.push({ role: 'user', content: "[CONTINUER] Reprends exactement là où tu t'es arrêtée, sans répéter ni reformuler ce qui précède. Continue le texte en cours." });
+        return m;
+      },
       signal: state.abort.signal,
       onDelta: t => {
         last.content = orig.replace(/\s*$/, '') + '\n' + String(t).replace(/^\s*/, '');
