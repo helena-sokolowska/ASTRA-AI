@@ -216,6 +216,7 @@ dialog::backdrop{background:rgba(0,0,0,.55);backdrop-filter:blur(3px)}
       <button id="accountBtn">👤 Compte</button>
       <button id="settingsBtn">⚙️ Paramètres</button>
     </div>
+    <div id="verBadge" style="text-align:center;font-size:.68rem;color:var(--muted);padding:0 14px 8px;opacity:.8"></div>
   </aside>
 
   <main id="main">
@@ -669,7 +670,7 @@ async function callAstra(messages, opts) {
           lastErr = msg;
           if (/too long|prompt length|context length/i.test(msg)) {
             if (pi + 1 < chain.length) break;
-            const err = new Error('Conversation trop longue pour le service gratuit. Commence une nouvelle conversation — tout ton historique reste chez toi.');
+            const err = new Error('Conversation trop longue pour le service gratuit. Commence une nouvelle conversation — tout ton historique reste chez toi. (Si ça marchait il y a peu, fais Ctrl+Shift+R pour charger la dernière version.)');
             err.name = 'PromptTooLong'; throw err;
           }
           if (r.status === 402 || r.status === 429 || r.status === 503 || r.status === 502) {
@@ -1048,6 +1049,12 @@ async function generate(chat) {
   setGenerating(false);
   await saveChat(chat);
   renderMessages(); renderSidebar();
+}
+
+const ASTRA_VERSION = 'v7 · moteur OVH 131K (mémoire totale)';
+function renderVersionBadge() {
+  const el = $('#verBadge');
+  if (el) el.textContent = ASTRA_VERSION;
 }
 
 async function generateContinue(chat) {
@@ -1666,7 +1673,7 @@ async function init() {
   fillSelect($('#setTheme'), THEMES, state.settings.defaultTheme);
 
   applyTheme(state.settings.defaultTheme);
-  renderSidebar(); renderHeader(); renderPinBtn();
+  renderSidebar(); renderHeader(); renderPinBtn(); renderVersionBadge();
   initStars(); starTick();
 
   if (state.settings.pin) lockScreen();
