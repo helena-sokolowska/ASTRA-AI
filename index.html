@@ -191,6 +191,10 @@ dialog::backdrop{background:rgba(0,0,0,.55);backdrop-filter:blur(3px)}
 ::-webkit-scrollbar{width:9px;height:9px}
 ::-webkit-scrollbar-thumb{background:var(--border);border-radius:8px}
 ::-webkit-scrollbar-track{background:transparent}
+@media (hover:none){
+  .chat-item .ci-btns{display:flex}
+  .msg-actions{opacity:1}
+}
 </style>
 </head>
 <body>
@@ -763,11 +767,21 @@ function renderSidebar() {
       '<div style="flex:1;min-width:0"><div class="ci-title">' + esc(c.title) + '</div>' +
       (snip ? '<div class="ci-snip">' + esc(snip) + '</div>' : '') + '</div>' +
       '<div class="ci-btns">' +
+      '<button class="icon-btn" data-act="ren" title="Renommer">✏️</button>' +
       '<button class="icon-btn' + (c.pinned ? ' pinned' : '') + '" data-act="pin" title="Épingler">' + (c.pinned ? '📌' : '📍') + '</button>' +
       '<button class="icon-btn" data-act="del" title="Supprimer">🗑️</button></div>';
     div.onclick = e => {
       const act = e.target.dataset && e.target.dataset.act;
       if (act === 'pin') { c.pinned = !c.pinned; saveChat(c); renderSidebar(); return; }
+      if (act === 'ren') {
+        state.currentId = c.id;
+        applyTheme(c.theme);
+        renderSidebar(); renderHeader(); renderMessages();
+        $('#renameInput').value = c.title;
+        $('#renameModal').showModal();
+        setTimeout(() => $('#renameInput').focus(), 50);
+        return;
+      }
       if (act === 'del') { deleteChat(c.id); return; }
       openChat(c.id);
       if (innerWidth <= 820) $('#sidebar').classList.add('hidden');
