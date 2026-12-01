@@ -31,3 +31,15 @@ Aucune installation, aucun compte, aucun téléchargement : ouvrez le fichier da
 - Fichier unique : HTML + CSS + JavaScript, zéro dépendance, zéro build.
 - Données : IndexedDB (`astra-db`) — conversations, personnages, réglages, code PIN (hashé en SHA-256).
 - Export de sauvegarde complète possible depuis ⚙️ Paramètres.
+
+## Comptes & synchronisation temps réel (Firebase)
+
+- **Sans compte** : mode local complet (données dans le navigateur).
+- **Avec compte** (👤 Compte) : e-mail + mot de passe → vos chats, personnages, personas et réglages sont synchronisés **en temps réel** entre tous vos appareils. Chaque compte ne voit que ses données (règles Firestore strictes).
+- À la première connexion, ASTRA propose de **migrer vos données locales** vers le compte (fusion intelligente : la version la plus récente gagne, rien n'est perdu).
+- Configuration : créer un projet gratuit sur [console.firebase.google.com](https://console.firebase.google.com) (Auth e-mail/mot de passe + Firestore) et renseigner `FIREBASE_CONFIG` dans `index.html`. Le PIN reste, lui, strictement local à chaque appareil.
+
+## Roleplay à deux personnages
+
+- **🎭 Personnages** : ceux qu'ASTRA incarne (réel, fandom, fiction totale).
+- **🧑 Mes personas** : ceux que VOUS incarnez. Créez plusieurs personnalités pour vous-même, choisissez laquelle vous jouez dans chaque conversation — ASTRA vous adressera la parole en tant que ce personnage, sans jamais parler ni agir à votre place.

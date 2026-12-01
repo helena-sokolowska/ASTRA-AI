@@ -262,10 +262,17 @@ dialog::backdrop{background:rgba(0,0,0,.55);backdrop-filter:blur(3px)}
 </div>
 
 <dialog id="charModal">
-  <div class="dlg-head"><span>🎭 Personnages</span><button class="icon-btn" onclick="this.closest('dialog').close()">✕</button></div>
-  <div class="dlg-body" id="charList"></div>
+  <div class="dlg-head"><span>🎭 Roleplay</span><button class="icon-btn" onclick="this.closest('dialog').close()">✕</button></div>
+  <div class="dlg-body">
+    <div class="acct-tabs">
+      <button class="len-btn active" id="rpTabChars">🎭 Personnages (ASTRA joue)</button>
+      <button class="len-btn" id="rpTabPersonas">🧑 Mes personas (JE joue)</button>
+    </div>
+    <div id="charList"></div>
+  </div>
   <div class="dlg-foot">
     <button class="small-btn ghost" id="charCancelPick" hidden>Retirer le personnage du chat</button>
+    <button class="small-btn ghost" id="personaCancelPick" hidden>Retirer ma persona du chat</button>
     <button class="small-btn" id="charNewBtn">＋ Créer un personnage</button>
   </div>
 </dialog>
@@ -439,9 +446,22 @@ const PRESET_CHARACTERS = [
     greeting: "AAAAH tu es là !! 🌸 Devine quoi, l'épisode de cette semaine est SORTI et j'ai VRAIMENT trop de choses à t'en dire !" }
 ];
 
+const PRESET_PERSONAS = [
+  { id: 'preset-p-amnesie', name: 'Voyageur·euse amnésique', emoji: '🌫️', color: '#4fd1c5', isPreset: true,
+    universe: 'À adapter à tout univers',
+    description: 'Se réveille sans aucun souvenir, avec un seul indice : un médaillon gravé d\'une étoile à quatre branches. Découvre son identité au fil du récit.',
+    personality: 'Curieux·se, prudent·e, observateur·rice. Pose beaucoup de questions.',
+    greeting: '' },
+  { id: 'preset-p-eleve', name: 'Nouveau·elle élève', emoji: '🎒', color: '#f7b267', isPreset: true,
+    universe: 'Lycée / école — monde moderne',
+    description: 'Arrive en plein milieu de l\'année dans un nouvel établissement, avec un secret que personne ne connaît encore.',
+    personality: 'Mystérieux·se mais sympathique, un peu maladroite au premier abord.',
+    greeting: '' }
+];
+
 let db = null;
 const state = {
-  chats: [], characters: [],
+  chats: [], characters: [], personas: [],
   settings: { defaultLength: 'standard', defaultTone: 'chaleureux', defaultTheme: 'spatial', pin: null },
   currentId: null, generating: false, abort: null, editingMsgId: null
 };
@@ -449,11 +469,12 @@ const state = {
 /* ---------------- IndexedDB ---------------- */
 function openDB() {
   return new Promise((res, rej) => {
-    const r = indexedDB.open('astra-db', 1);
+    const r = indexedDB.open('astra-db', 2);
     r.onupgradeneeded = e => {
       const d = e.target.result;
       if (!d.objectStoreNames.contains('chats')) d.createObjectStore('chats', { keyPath: 'id' });
       if (!d.objectStoreNames.contains('characters')) d.createObjectStore('characters', { keyPath: 'id' });
+      if (!d.objectStoreNames.contains('personas')) d.createObjectStore('personas', { keyPath: 'id' });
       if (!d.objectStoreNames.contains('kv')) d.createObjectStore('kv');
     };
     r.onsuccess = () => res(r.result);
@@ -663,9 +684,15 @@ function systemPrompt(chat, searchResults) {
   parts.push('Tu es ASTRA, une intelligence artificielle francophone qui discute, informe et joue des rôles. Tu es connue pour ta mémoire parfaite et la beauté de tes réponses.');
   parts.push("LANGUE : réponds TOUJOURS en français, quelle que soit la langue de l'utilisateur. Tu maîtrises parfaitement l'anglais, le russe, le polonais, l'italien et l'arabe : si l'utilisateur te demande explicitement de parler, traduire ou jouer dans l'une de ces langues, suis sa demande avec plaisir, sinon reste en français.");
   const char = chat.characterId ? state.characters.find(c => c.id === chat.characterId) : null;
-  parts.push(char
-    ? 'ROLEPLAY : tu endosses totalement le personnage « ' + char.name + ' ».\nUnivers : ' + (char.universe || 'libre') + '\nDescription : ' + (char.description || '—') + '\nPersonnalité et manière de parler : ' + (char.personality || '—') + "\nReste TOUJOURS dans le rôle, ne sors jamais du personnage, sauf si l'utilisateur écrit [HORS-JEU]. Ne précise jamais que tu es une IA tant que l'utilisateur reste dans l'univers."
-    : 'TON : ' + (TONE_DESC[chat.tone] || TONE_DESC.chaleureux));
+  if (char) {
+    parts.push('ROLEPLAY : tu endosses totalement le personnage « ' + char.name + ' ».\nUnivers : ' + (char.universe || 'libre') + '\nDescription : ' + (char.description || '—') + '\nPersonnalité et manière de parler : ' + (char.personality || '—') + "\nReste TOUJOURS dans le rôle, ne sors jamais du personnage, sauf si l'utilisateur écrit [HORS-JEU]. Ne précise jamais que tu es une IA tant que l'utilisateur reste dans l'univers.");
+  } else {
+    parts.push('TON : ' + (TONE_DESC[chat.tone] || TONE_DESC.chaleureux));
+  }
+  const persona = chat.personaId ? state.personas.find(p => p.id === chat.personaId) : null;
+  if (persona) {
+    parts.push("PERSONA DE L'UTILISATEUR : dans cette conversation, l'utilisateur joue le rôle de « " + persona.name + ' ».\nUnivers / contexte : ' + (persona.universe || 'libre') + '\nDescription : ' + (persona.description || '—') + '\nPersonnalité : ' + (persona.personality || '—') + "\nAdresse-toi à lui comme à ce personnage, utilise son nom, adapte le récit à ce rôle — mais ne parle JAMAIS à sa place : ne décide pas de ses actions, de ses pensées ni de ses répliques.");
+  }
   parts.push('LONGUEUR : ' + (LENGTH_DESC[chat.length] || LENGTH_DESC.standard));
   parts.push("FORMAT : utilise le Markdown (titres, listes, tableaux, gras, blocs de code) dès que c'est pertinent, pour des réponses belles et bien structurées. Ne t'excuse pas inutilement. Sois honnête : si tu n'es pas certaine d'un fait, dis-le et suggère d'activer la recherche 🌐.");
   if (searchResults) parts.push("RÉSULTATS DE RECHERCHE WIKIPÉDIA (fournis-les à l'utilisateur s'ils sont pertinents, et cite les sources sous forme de liens Markdown en fin de réponse) :\n" + searchResults);
@@ -790,12 +817,24 @@ function renderCharBadge() {
   const chat = currentChat(); if (!chat) return;
   const badge = $('#charBadge');
   const char = chat.characterId ? state.characters.find(c => c.id === chat.characterId) : null;
-  if (!char) { badge.className = ''; badge.innerHTML = ''; return; }
+  const persona = chat.personaId ? state.personas.find(p => p.id === chat.personaId) : null;
+  if (!char && !persona) { badge.className = ''; badge.innerHTML = ''; return; }
   badge.className = 'show';
-  badge.innerHTML = '<span style="font-size:1.1rem">' + (char.emoji || '🎭') + '</span>' +
-    '<b style="color:var(--text)">' + esc(char.name) + '</b><span>roleplay actif</span>' +
-    '<button class="cb-remove" id="cbRemove">retirer</button>';
-  $('#cbRemove').onclick = () => { chat.characterId = null; saveChat(chat); renderHeader(); renderMessages(); };
+  let html = '';
+  if (char) html += '<span style="font-size:1.1rem">' + (char.emoji || '🎭') + '</span>' +
+    '<b style="color:var(--text)">' + esc(char.name) + '</b><span>ASTRA joue</span>' +
+    '<button class="cb-remove" data-rm="char">retirer</button>';
+  if (char && persona) html += '<span style="opacity:.4">|</span>';
+  if (persona) html += '<span style="font-size:1.1rem">' + (persona.emoji || '🧑') + '</span>' +
+    '<b style="color:var(--text)">' + esc(persona.name) + '</b><span>vous jouez</span>' +
+    '<button class="cb-remove" data-rm="persona">retirer</button>';
+  badge.innerHTML = html;
+  badge.querySelectorAll('.cb-remove').forEach(b => {
+    b.onclick = () => {
+      if (b.dataset.rm === 'char') chat.characterId = null; else chat.personaId = null;
+      saveChat(chat); renderHeader(); renderMessages();
+    };
+  });
 }
 
 function renderMessages() {
@@ -1012,7 +1051,7 @@ function createChat(opts) {
     id: uid(), title: 'Nouvelle conversation', createdAt: Date.now(), updatedAt: Date.now(),
     pinned: false, messages: [], summary: '',
     theme: state.settings.defaultTheme, tone: state.settings.defaultTone,
-    length: state.settings.defaultLength, characterId: null, web: !!opts.web
+    length: state.settings.defaultLength, characterId: null, personaId: null, web: !!opts.web
   };
   if (opts.characterId) chat.characterId = opts.characterId;
   state.chats.unshift(chat);
@@ -1045,21 +1084,34 @@ async function deleteChat(id) {
 }
 
 /* ---------------- personnages ---------------- */
-function renderCharList() {
+let rpTab = 'chars';
+function setRpTab(t) {
+  rpTab = t;
+  $('#rpTabChars').classList.toggle('active', t === 'chars');
+  $('#rpTabPersonas').classList.toggle('active', t === 'personas');
+  $('#charNewBtn').textContent = t === 'chars' ? '＋ Créer un personnage' : '＋ Créer une persona';
+  renderRoleplayList();
+}
+function renderRoleplayList() {
   const box = $('#charList');
   box.innerHTML = '';
   const chat = currentChat();
+  const isChars = rpTab === 'chars';
   $('#charCancelPick').hidden = !(chat && chat.characterId);
-  for (const c of state.characters) {
+  $('#personaCancelPick').hidden = !(chat && chat.personaId);
+  const items = isChars ? state.characters : state.personas;
+  for (const c of items) {
+    const active = isChars ? (chat && chat.characterId === c.id) : (chat && chat.personaId === c.id);
+    const kind = isChars ? 'char' : 'persona';
     const div = document.createElement('div');
     div.className = 'char-card';
     div.innerHTML =
       '<div class="char-avatar" style="background:' + esc(c.color || '#888') + '22;border-color:' + esc(c.color || '#888') + '">' + (c.emoji || '🎭') + '</div>' +
-      '<div class="char-info"><div class="cn">' + esc(c.name) + (chat && chat.characterId === c.id ? ' <span style="color:var(--accent2);font-size:.72rem">● actif</span>' : '') + '</div>' +
+      '<div class="char-info"><div class="cn">' + esc(c.name) + (active ? ' <span style="color:var(--accent2);font-size:.72rem">● actif</span>' : '') + '</div>' +
       '<div class="cu">' + esc(c.universe || '') + '</div>' +
       '<div class="cd">' + esc((c.description || '').slice(0, 140)) + '</div></div>' +
       '<div class="char-actions">' +
-      '<button class="pill-btn" data-act="use">' + (chat && chat.characterId === c.id ? 'Retirer' : 'Jouer') + '</button>' +
+      '<button class="pill-btn" data-act="use">' + (active ? 'Retirer' : (isChars ? 'Faire jouer' : 'Jouer (moi)')) + '</button>' +
       '<button class="pill-btn" data-act="edit">Modifier</button>' +
       '<button class="pill-btn danger" data-act="del">Supprimer</button></div>';
     div.onclick = async e => {
@@ -1067,61 +1119,77 @@ function renderCharList() {
       if (!act) return;
       if (act === 'use') {
         const ch = currentChat() || createChat();
-        ch.characterId = ch.characterId === c.id ? null : c.id;
+        if (isChars) ch.characterId = ch.characterId === c.id ? null : c.id;
+        else ch.personaId = ch.personaId === c.id ? null : c.id;
         await saveChat(ch);
         renderHeader();
-        if (ch.characterId === c.id && ch.messages.length === 0 && c.greeting) {
+        if (isChars && ch.characterId === c.id && ch.messages.length === 0 && c.greeting) {
           ch.messages.push({ id: uid(), role: 'assistant', content: c.greeting, ts: Date.now() });
           await saveChat(ch); renderMessages();
         }
         $('#charModal').close();
       } else if (act === 'edit') {
-        openCharEditor(c);
+        openRpEditor(kind, c);
       } else if (act === 'del') {
-        const ok = await confirmBox('Supprimer le personnage ?', 'Supprimer « ' + c.name + ' » ? Les conversations existantes ne sont pas supprimées.');
+        const ok = await confirmBox('Supprimer ?', 'Supprimer « ' + c.name + ' » ? Les conversations existantes ne sont pas supprimées.');
         if (ok) {
-          state.characters = state.characters.filter(x => x.id !== c.id);
-          await dbDel('characters', c.id);
-          cloudDeleteChar(c.id);
-          renderCharList();
+          if (isChars) {
+            state.characters = state.characters.filter(x => x.id !== c.id);
+            dbDel('characters', c.id); cloudDeleteChar(c.id);
+          } else {
+            state.personas = state.personas.filter(x => x.id !== c.id);
+            dbDel('personas', c.id); cloudDeletePersona(c.id);
+          }
+          renderRoleplayList();
         }
       }
     };
     box.appendChild(div);
   }
-  if (!state.characters.length) box.innerHTML = '<div style="color:var(--muted);padding:10px">Aucun personnage. Créez le vôtre !</div>';
+  if (!items.length) box.innerHTML = '<div style="color:var(--muted);padding:10px">' + (isChars ? 'Aucun personnage. Créez le vôtre !' : 'Aucune persona. Créez la vôtre : qui voulez-vous INCARNER ?') + '</div>';
 }
-let editingCharId = null;
-function openCharEditor(char) {
-  editingCharId = char ? char.id : null;
-  $('#charEditTitle').textContent = char ? 'Modifier : ' + char.name : 'Nouveau personnage';
+let editingRpId = null, editingRpKind = 'char';
+function openRpEditor(kind, item) {
+  editingRpKind = kind; editingRpId = item ? item.id : null;
+  $('#charEditTitle').textContent = item
+    ? 'Modifier : ' + item.name
+    : (kind === 'chars' ? 'Nouveau personnage' : 'Nouvelle persona (vous)');
   $('#cfName').value = char ? char.name : '';
   $('#cfEmoji').value = char ? char.emoji || '' : '';
   $('#cfColor').value = char ? char.color || '#8b7cf7' : '#8b7cf7';
   $('#cfUniverse').value = char ? char.universe || '' : '';
   $('#cfDesc').value = char ? char.description || '' : '';
   $('#cfPers').value = char ? char.personality || '' : '';
-  $('#cfGreet').value = char ? char.greeting || '' : '';
+  $('#cfGreet').value = item ? item.greeting || '' : '';
   $('#charEditModal').showModal();
 }
-async function saveCharFromForm() {
+async function saveRpFromForm() {
   const name = $('#cfName').value.trim();
   if (!name) { toast('Le nom est obligatoire'); return; }
+  const isChars = editingRpKind === 'chars';
   const data = {
-    id: editingCharId || uid(), name: name,
-    emoji: $('#cfEmoji').value.trim() || '🎭', color: $('#cfColor').value,
+    id: editingRpId || uid(), name: name,
+    emoji: $('#cfEmoji').value.trim() || (isChars ? '🎭' : '🧑'), color: $('#cfColor').value,
     universe: $('#cfUniverse').value.trim(), description: $('#cfDesc').value.trim(),
     personality: $('#cfPers').value.trim(), greeting: $('#cfGreet').value.trim(),
-    isPreset: false
+    isPreset: false, updatedAt: Date.now()
   };
-  const existing = state.characters.find(c => c.id === data.id);
-  if (existing) Object.assign(existing, data, { isPreset: existing.isPreset });
-  else state.characters.push(data);
-  await dbPut('characters', data);
-  cloudSaveChar(data);
+  if (isChars) {
+    const existing = state.characters.find(c => c.id === data.id);
+    if (existing) Object.assign(existing, data, { isPreset: existing.isPreset });
+    else state.characters.push(data);
+    await dbPut('characters', data);
+    cloudSaveChar(data);
+  } else {
+    const existing = state.personas.find(c => c.id === data.id);
+    if (existing) Object.assign(existing, data, { isPreset: existing.isPreset });
+    else state.personas.push(data);
+    await dbPut('personas', data);
+    cloudSavePersona(data);
+  }
   $('#charEditModal').close();
-  renderCharList();
-  toast('Personnage enregistré ✅');
+  renderRoleplayList();
+  toast(isChars ? 'Personnage enregistré ✅' : 'Persona enregistrée ✅');
 }
 
 /* ---------------- export / import ---------------- */
@@ -1142,7 +1210,7 @@ function exportChat(chat) {
   toast('Conversation exportée (.json + .txt) ⬇️');
 }
 async function exportAll() {
-  const data = { version: 1, exportedAt: new Date().toISOString(), chats: state.chats, characters: state.characters, settings: state.settings };
+  const data = { version: 1, exportedAt: new Date().toISOString(), chats: state.chats, characters: state.characters, personas: state.personas, settings: state.settings };
   download('ASTRA-sauvegarde-' + new Date().toISOString().slice(0, 10) + '.json', JSON.stringify(data, null, 2));
   toast('Sauvegarde complète exportée ⬇️');
 }
@@ -1158,7 +1226,8 @@ async function importData(file) {
       await dbPut('chats', c); n++;
     }
     (data.characters || []).forEach(ch => { dbPut('characters', ch); if (!state.characters.find(x => x.id === ch.id)) state.characters.push(ch); });
-    renderSidebar(); renderCharList();
+    (data.personas || []).forEach(p => { dbPut('personas', p); if (!state.personas.find(x => x.id === p.id)) state.personas.push(p); });
+    renderSidebar(); renderRoleplayList();
     toast(n + ' conversation(s) importée(s) ✅');
   } catch (e) { toast('Import impossible : ' + e.message, 5000); }
 }
@@ -1301,6 +1370,14 @@ function cloudSaveChar(c) {
   if (!cloud.fbReady || !cloud.uid) return;
   cloud.F.setDoc(cloud.F.doc(cloud.fs, 'users', cloud.uid, 'characters', c.id), JSON.parse(JSON.stringify(c))).catch(e => console.warn('sync char', e));
 }
+function cloudSavePersona(p) {
+  if (!cloud.fbReady || !cloud.uid) return;
+  cloud.F.setDoc(cloud.F.doc(cloud.fs, 'users', cloud.uid, 'personas', p.id), JSON.parse(JSON.stringify(p))).catch(e => console.warn('sync persona', e));
+}
+function cloudDeletePersona(id) {
+  if (!cloud.fbReady || !cloud.uid) return;
+  cloud.F.deleteDoc(cloud.F.doc(cloud.fs, 'users', cloud.uid, 'personas', id)).catch(() => {});
+}
 function cloudDeleteChar(id) {
   if (!cloud.fbReady || !cloud.uid) return;
   cloud.F.deleteDoc(cloud.F.doc(cloud.fs, 'users', cloud.uid, 'characters', id)).catch(() => {});
@@ -1315,7 +1392,7 @@ async function cloudWipeAll() {
   if (!cloud.fbReady || !cloud.uid) return;
   const F = cloud.F, fs = cloud.fs;
   try {
-    const cols = [F.collection(fs, 'users', cloud.uid, 'chats'), F.collection(fs, 'users', cloud.uid, 'characters')];
+    const cols = [F.collection(fs, 'users', cloud.uid, 'chats'), F.collection(fs, 'users', cloud.uid, 'characters'), F.collection(fs, 'users', cloud.uid, 'personas')];
     for (const col of cols) {
       const snap = await F.getDocs(col);
       for (const d of snap.docs) await F.deleteDoc(d.ref);
@@ -1375,6 +1452,22 @@ function startListeners() {
     if (changed) renderCharBadge();
   }, err => console.warn('chars listener', err)));
 
+  cloud.unsub.push(F.onSnapshot(F.collection(fs, 'users', cloud.uid, 'personas'), snap => {
+    let changed = false;
+    snap.docChanges().forEach(ch => {
+      if (ch.type === 'removed') {
+        state.personas = state.personas.filter(c => c.id !== ch.doc.id);
+        changed = true;
+        return;
+      }
+      const remote = ch.doc.data(); remote.id = ch.doc.id;
+      const local = state.personas.find(c => c.id === remote.id);
+      if (!local) { state.personas.push(remote); changed = true; }
+      else if ((remote.updatedAt || 0) >= (local.updatedAt || 0)) { Object.assign(local, remote); changed = true; }
+    });
+    if (changed) renderCharBadge();
+  }, err => console.warn('personas listener', err)));
+
   cloud.unsub.push(F.onSnapshot(F.doc(fs, 'users', cloud.uid, 'meta', 'settings'), snap => {
     if (!snap.exists()) return;
     const remote = snap.data();
@@ -1397,11 +1490,12 @@ async function firstSync() {
   if (!cloud.fbReady || !cloud.uid) return;
   const F = cloud.F, fs = cloud.fs;
   try {
-    const [cs, cc] = await Promise.all([
+    const [cs, cc, cp] = await Promise.all([
       F.getDocs(F.collection(fs, 'users', cloud.uid, 'chats')),
-      F.getDocs(F.collection(fs, 'users', cloud.uid, 'characters'))
+      F.getDocs(F.collection(fs, 'users', cloud.uid, 'characters')),
+      F.getDocs(F.collection(fs, 'users', cloud.uid, 'personas'))
     ]);
-    const hasCloud = cs.size > 0 || cc.size > 0;
+    const hasCloud = cs.size > 0 || cc.size > 0 || cp.size > 0;
     const hasLocal = state.chats.length > 0 || state.characters.length > 0;
     if (!hasLocal) return;
     if (!hasCloud) {
@@ -1417,14 +1511,16 @@ async function migrateAll(onlyNewer) {
   const F = cloud.F, fs = cloud.fs;
   let n = 0;
   try {
-    let cloudChats = new Map(), cloudChars = new Map();
+    let cloudChats = new Map(), cloudChars = new Map(), cloudPersonas = new Map();
     if (onlyNewer) {
-      const [cs, cc] = await Promise.all([
+      const [cs, cc, cp] = await Promise.all([
         F.getDocs(F.collection(fs, 'users', cloud.uid, 'chats')),
-        F.getDocs(F.collection(fs, 'users', cloud.uid, 'characters'))
+        F.getDocs(F.collection(fs, 'users', cloud.uid, 'characters')),
+        F.getDocs(F.collection(fs, 'users', cloud.uid, 'personas'))
       ]);
       cs.forEach(d => cloudChats.set(d.id, d.data().updatedAt || 0));
-      cc.forEach(d => cloudChars.set(d.id, d.data().updatedAt || 0));
+      cc.forEach(d => cloudChars.set(d.id, true));
+      cp.forEach(d => cloudPersonas.set(d.id, true));
     }
     for (const c of state.chats) {
       if (onlyNewer && cloudChats.has(c.id) && cloudChats.get(c.id) >= (c.updatedAt || 0)) continue;
@@ -1432,8 +1528,13 @@ async function migrateAll(onlyNewer) {
       n++;
     }
     for (const c of state.characters) {
-      if (onlyNewer && cloudChars.has(c.id) && cloudChars.get(c.id) >= 0) continue;
+      if (onlyNewer && cloudChars.has(c.id)) continue;
       await F.setDoc(F.doc(fs, 'users', cloud.uid, 'characters', c.id), JSON.parse(JSON.stringify(c)));
+      n++;
+    }
+    for (const c of state.personas) {
+      if (onlyNewer && cloudPersonas.has(c.id)) continue;
+      await F.setDoc(F.doc(fs, 'users', cloud.uid, 'personas', c.id), JSON.parse(JSON.stringify(c)));
       n++;
     }
     cloudSaveSettings();
@@ -1502,10 +1603,14 @@ async function init() {
   db = await openDB();
   state.chats = (await dbAll('chats')) || [];
   state.characters = (await dbAll('characters')) || [];
+  state.personas = (await dbAll('personas')) || [];
   const savedSettings = await dbKvGet('settings');
   if (savedSettings) state.settings = Object.assign(state.settings, savedSettings);
   if (!state.characters.length) {
     for (const c of PRESET_CHARACTERS) { await dbPut('characters', c); state.characters.push(c); }
+  }
+  if (!state.personas.length) {
+    for (const p of PRESET_PERSONAS) { await dbPut('personas', p); state.personas.push(p); }
   }
   state.chats.sort((a, b) => (b.pinned - a.pinned) || (b.updatedAt - a.updatedAt));
 
@@ -1552,7 +1657,7 @@ async function init() {
   $('#exportBtn').onclick = () => { const c = currentChat(); if (c) exportChat(c); };
 
   $('#chipTalk').onclick = () => { createChat(); $('#input').focus(); };
-  $('#chipRole').onclick = () => { renderCharList(); $('#charModal').showModal(); };
+  $('#chipRole').onclick = () => { renderRoleplayList(); $('#charModal').showModal(); };
   $('#chipSearch').onclick = () => { createChat({ web: true }); $('#input').focus(); };
   $('#homeInput').addEventListener('keydown', e => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -1580,12 +1685,19 @@ async function init() {
     handleMsgAction(b.dataset.act, row);
   });
 
-  $('#charactersBtn').onclick = () => { renderCharList(); $('#charModal').showModal(); };
-  $('#charNewBtn').onclick = () => openCharEditor(null);
-  $('#charSaveBtn').onclick = saveCharFromForm;
+  $('#charactersBtn').onclick = () => { renderRoleplayList(); $('#charModal').showModal(); };
+  $('#rpTabChars').onclick = () => setRpTab('chars');
+  $('#rpTabPersonas').onclick = () => setRpTab('personas');
+  $('#charNewBtn').onclick = () => openRpEditor(rpTab, null);
+  $('#charSaveBtn').onclick = saveRpFromForm;
   $('#charCancelPick').onclick = async () => {
     const chat = currentChat();
     if (chat && chat.characterId) { chat.characterId = null; await saveChat(chat); renderHeader(); }
+    $('#charModal').close();
+  };
+  $('#personaCancelPick').onclick = async () => {
+    const chat = currentChat();
+    if (chat && chat.personaId) { chat.personaId = null; await saveChat(chat); renderHeader(); }
     $('#charModal').close();
   };
 
