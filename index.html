@@ -415,22 +415,18 @@ const LENGTH_DESC = {
 };
 const PROVIDERS = [
   { id: 'OVH', url: 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions',
-    models: ['gpt-oss-120b', 'Mistral-Small-3.2-24B-Instruct-2506', 'Qwen3.5-397B-A17B'],
-    budget: 250000 },
+    models: ['Mistral-Small-3.2-24B-Instruct-2506', 'gemma-4-26b-a4b', 'DeepSeek-V4.1-Flash-1017', 'gpt-oss-120b'],
+    budget: 250000, recent: 14000, recall: 6000 },
   { id: 'Pollinations', url: 'https://text.pollinations.ai/openai',
     models: ['openai'],
-    budget: 11000 }
+    budget: 11000, recent: 11000, recall: 0 }
 ];
 let providerCache = null;
 async function resolveProvider() {
   if (providerCache) return providerCache;
   try {
-    const r = await fetch(PROVIDERS[0].url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: PROVIDERS[0].models[0], messages: [{ role: 'user', content: 'ping' }], max_tokens: 1 })
-    });
-    providerCache = (r.status === 401 || r.status === 403) ? PROVIDERS[1] : PROVIDERS[0];
+    const r = await fetch('https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/models');
+    providerCache = r.ok ? PROVIDERS[0] : PROVIDERS[1];
   } catch (e) { providerCache = PROVIDERS[1]; }
   return providerCache;
 }
@@ -740,24 +736,72 @@ function systemPrompt(chat, searchResults) {
   if (searchResults) parts.push("RÉSULTATS DE RECHERCHE WIKIPÉDIA (fournis-les à l'utilisateur s'ils sont pertinents, et cite les sources sous forme de liens Markdown en fin de réponse) :\n" + searchResults);
   return parts.join('\n\n');
 }
+const STOP_WORDS = new Set(['avec','dans','pour','cette','cet','être','mais','tout','tous','comme','plus','fait','faire','vous','sont','était','quel','quelle','quels','leur','leurs','nous','elle','très','bien','sans','juste','alors','rien','chose','aussi','peux','veux','est','les','des','une','mon','ton','son','mes','tes','ses','that','this','with','have','from','what','your','there','then','them','they','been','were']);
+function normWords(text) {
+  return String(text).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9\s']+/g, ' ').split(/\s+/).filter(w => w.length > 3 && !STOP_WORDS.has(w));
+}
 function buildMessages(chat, opts) {
   opts = opts || {};
   const sys = systemPrompt(chat, opts.searchResults);
+  const provider = opts.provider;
   const API_LIMIT = opts.budget || 11000;
+  const recentBudget = provider ? provider.recent : Math.min(11000, API_LIMIT);
+  const recallBudget = provider ? provider.recall : 0;
   let budget = API_LIMIT - sys.length - 200;
   if (budget < 1200) budget = 1200;
   let hist = chat.messages.filter(m => !m.error && m.content && m.id !== opts.excludeId);
   const total = hist.reduce((a, m) => a + m.content.length, 0);
-  if (total > budget) {
-    let acc = 0, i = hist.length;
-    while (i > 0 && acc + hist[i - 1].content.length <= budget) { acc += hist[i - 1].content.length; i--; }
-    hist = hist.slice(i);
-    if (!hist.length && chat.messages.length) {
-      const last = chat.messages[chat.messages.length - 1];
-      if (last && last.content) hist = [last];
+  let recent = hist;
+  if (total > recentBudget) {
+    let acc = 0, i = recent.length;
+    while (i > 0 && acc + recent[i - 1].content.length <= recentBudget) { acc += recent[i - 1].content.length; i--; }
+    recent = recent.slice(i);
+  }
+  if (!recent.length && chat.messages.length) {
+    const last = chat.messages[chat.messages.length - 1];
+    if (last && last.content) recent = [last];
+  }
+  const recentIds = new Set(recent.map(m => m.id));
+  let memBlock = null;
+  if (recallBudget > 0 && hist.length > recent.length) {
+    let query = '';
+    for (let i = chat.messages.length - 1; i >= 0; i--) {
+      const m = chat.messages[i];
+      if (m.role === 'user' && m.content && m.id !== opts.excludeId) { query = m.content; break; }
+    }
+    const old = chat.messages.filter(m => !m.error && m.content && m.id !== opts.excludeId && !recentIds.has(m.id));
+    const recalled = recallOld(old, query, recallBudget);
+    if (recalled.length) {
+      const quotes = recalled.map(m => (m.role === 'user' ? 'Utilisateur : ' : 'ASTRA : ') + m.content.slice(0, 3000));
+      memBlock = { role: 'system', content: "SOUVENIRS EXACTS de cette conversation (citations mot pour mot d'échanges plus anciens — considère que tu t'en souviens parfaitement, ne les répète pas à l'utilisateur) :\n\n" + quotes.join('\n\n———\n\n') };
     }
   }
-  return [{ role: 'system', content: sys }].concat(hist.map(m => ({ role: m.role, content: m.content.slice(0, Math.max(1000, budget - 200)) })));
+  const out = [{ role: 'system', content: sys }];
+  if (memBlock) out.push(memBlock);
+  return out.concat(recent.map(m => ({ role: m.role, content: m.content.slice(0, Math.max(1000, budget - 200)) })));
+}
+function recallOld(candidates, query, budget) {
+  const kws = [...new Set(normWords(query))];
+  if (!kws.length) return [];
+  const scored = [];
+  for (const m of candidates) {
+    const words = new Set(normWords(m.content));
+    let score = 0;
+    for (const k of kws) if (words.has(k)) score += k.length > 6 ? 2 : 1;
+    if (score > 0) scored.push({ m, score });
+  }
+  scored.sort((a, b) => b.score - a.score);
+  const picked = [];
+  let acc = 0;
+  for (const s of scored) {
+    if (acc + s.m.content.length > budget) continue;
+    acc += s.m.content.length;
+    picked.push(s.m);
+    if (picked.length >= 10) break;
+  }
+  picked.sort((a, b) => (a.ts || 0) - (b.ts || 0));
+  return picked;
 }
 
 /* ---------------- rendu ---------------- */
@@ -1028,7 +1072,7 @@ async function generate(chat) {
     const provider = await resolveProvider();
     const out = await callAstra(null, {
       provider: provider,
-      rebuild: p => buildMessages(chat, { excludeId: placeholder.id, searchResults: searchResults, budget: p.budget }),
+      rebuild: p => buildMessages(chat, { excludeId: placeholder.id, searchResults: searchResults, budget: p.budget, provider: p }),
       signal: state.abort.signal,
       onDelta: t => { placeholder.content = t; updateStreamingBubble(placeholder); },
       onWait: s => { placeholder.content = '⏳ ' + s; updateStreamingBubble(placeholder); }
@@ -1072,7 +1116,7 @@ async function generateContinue(chat) {
     const out = await callAstra(null, {
       provider: provider,
       rebuild: p => {
-        const m = buildMessages(chat, { budget: p.budget });
+        const m = buildMessages(chat, { budget: p.budget, provider: p });
         m.push({ role: 'user', content: "[CONTINUER] Reprends exactement là où tu t'es arrêtée, sans répéter ni reformuler ce qui précède. Continue le texte en cours." });
         return m;
       },
