@@ -671,7 +671,8 @@ async function callAstra(messages, opts) {
           }
           if (r.status === 402 || r.status === 429 || r.status === 503 || r.status === 502) {
             if (r.status === 429 && mi + 1 < p.models.length) break;
-            let wait = 15 + attempt * 10;
+            if (attempt >= 2 && mi + 1 >= p.models.length && pi + 1 < chain.length) break;
+            let wait = 6 + attempt * 6;
             const m = /(\d+)\s*second/i.exec(msg);
             if (r.status === 402 && m) wait = parseInt(m[1], 10) + 2;
             if (onWait) onWait('Service gratuit saturé — nouvelle tentative dans ' + wait + ' s… (' + (attempt + 1) + '/' + MAX_TRIES + ')');
@@ -684,8 +685,8 @@ async function callAstra(messages, opts) {
           lastErr = e.message;
           if (e instanceof TypeError) break;
           if (attempt === MAX_TRIES - 1) break;
-          if (onWait) onWait('Reconnexion dans 10 s… (' + (attempt + 1) + '/' + MAX_TRIES + ')');
-          await sleep(10000, signal);
+          if (onWait) onWait('Reconnexion dans 6 s… (' + (attempt + 1) + '/' + MAX_TRIES + ')');
+          await sleep(6000, signal);
         }
       }
     }
@@ -1050,6 +1051,18 @@ async function send() {
   await generate(chat);
 }
 
+function startPendingTimer(placeholder) {
+  const t0 = Date.now();
+  state.pendingTimer = setInterval(() => {
+    if (!state.generating) { clearInterval(state.pendingTimer); return; }
+    if (placeholder.content === '') {
+      placeholder.content = '⏳ ASTRA réfléchit… ' + Math.round((Date.now() - t0) / 1000) + ' s';
+      updateStreamingBubble(placeholder);
+    }
+  }, 1000);
+}
+function stopPendingTimer() { if (state.pendingTimer) { clearInterval(state.pendingTimer); state.pendingTimer = null; } }
+
 async function generate(chat) {
   if (state.generating) return;
   state.generating = true;
@@ -1057,6 +1070,7 @@ async function generate(chat) {
   const placeholder = { id: uid(), role: 'assistant', content: '', ts: Date.now(), pending: true };
   chat.messages.push(placeholder);
   renderMessages();
+  startPendingTimer(placeholder);
   state.abort = new AbortController();
   let lastUserMsg = null;
   for (let i = chat.messages.length - 1; i >= 0; i--) {
@@ -1091,11 +1105,12 @@ async function generate(chat) {
   }
   state.generating = false;
   setGenerating(false);
+  stopPendingTimer();
   await saveChat(chat);
   renderMessages(); renderSidebar();
 }
 
-const ASTRA_VERSION = 'v8 · rapide + mémoire totale (rappel verbatim)';
+const ASTRA_VERSION = 'v9 · chrono visible + relances rapides';
 function renderVersionBadge() {
   const el = $('#verBadge');
   if (el) el.textContent = ASTRA_VERSION;
@@ -1111,6 +1126,7 @@ async function generateContinue(chat) {
   last.pending = true; last.stopped = false;
   const orig = last.content;
   renderMessages();
+  startPendingTimer(last);
   try {
     const provider = await resolveProvider();
     const out = await callAstra(null, {
@@ -1136,6 +1152,7 @@ async function generateContinue(chat) {
   }
   state.generating = false;
   setGenerating(false);
+  stopPendingTimer();
   await saveChat(chat);
   renderMessages();
 }
