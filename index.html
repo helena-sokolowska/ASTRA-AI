@@ -416,7 +416,7 @@ const LENGTH_DESC = {
 const PROVIDERS = [
   { id: 'OVH', url: 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions',
     models: ['Mistral-Small-3.2-24B-Instruct-2506', 'gemma-4-26b-a4b', 'DeepSeek-V4.1-Flash-1017', 'gpt-oss-120b'],
-    budget: 250000, recent: 14000, recall: 6000 },
+    budget: 250000, recent: 45000, recall: 10000 },
   { id: 'Pollinations', url: 'https://text.pollinations.ai/openai',
     models: ['openai'],
     budget: 11000, recent: 11000, recall: 0 }
@@ -799,7 +799,7 @@ function recallOld(candidates, query, budget) {
     if (acc + s.m.content.length > budget) continue;
     acc += s.m.content.length;
     picked.push(s.m);
-    if (picked.length >= 10) break;
+    if (picked.length >= 14) break;
   }
   picked.sort((a, b) => (a.ts || 0) - (b.ts || 0));
   return picked;
@@ -1110,7 +1110,7 @@ async function generate(chat) {
   renderMessages(); renderSidebar();
 }
 
-const ASTRA_VERSION = 'v9 · chrono visible + relances rapides';
+const ASTRA_VERSION = 'v10 · mémoire étendue (45K récents + rappel verbatim)';
 function renderVersionBadge() {
   const el = $('#verBadge');
   if (el) el.textContent = ASTRA_VERSION;
