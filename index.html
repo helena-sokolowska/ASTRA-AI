@@ -348,9 +348,16 @@ dialog::backdrop{background:rgba(0,0,0,.55);backdrop-filter:blur(3px)}
   <div class="dlg-head"><span>👤 Compte &amp; synchronisation</span><button class="icon-btn" onclick="this.closest('dialog').close()">✕</button></div>
   <div class="dlg-body">
     <div id="acctLoggedOut">
-      <p style="font-size:.86rem;margin:0 0 12px;line-height:1.5">Un clic suffit : Puter ouvre une petite fenêtre sécurisée où tu crées ton compte (e-mail + mot de passe) ou tu te connectes. Ta conversation, tes personnages, tes personas et tes réglages suivent ensuite ton compte sur tous tes appareils, en temps réel. Zéro configuration.</p>
+      <div class="acct-tabs">
+        <button class="len-btn active" id="tabSignin">Connexion</button>
+        <button class="len-btn" id="tabSignup">Créer un compte</button>
+      </div>
+      <div class="field"><label>Nom d'utilisateur</label><input id="acctUser" autocomplete="username" placeholder="ton pseudo"></div>
+      <div class="field" id="acctEmailField" hidden><label>E-mail (optionnel — pour retrouver ton mot de passe)</label><input id="acctEmail" type="email" autocomplete="email" placeholder="toi@exemple.com"></div>
+      <div class="field"><label>Mot de passe</label><input id="acctPass" type="password" autocomplete="current-password" placeholder="au moins 8 caractères"></div>
       <div id="acctErr" style="color:var(--danger);font-size:.84rem;min-height:1.2em;margin-bottom:8px"></div>
-      <button class="small-btn" id="puterSigninBtn" style="width:100%">☁️ Se connecter / Créer mon compte</button>
+      <button class="small-btn" id="acctSubmit" style="width:100%">Se connecter</button>
+      <p style="font-size:.8rem;opacity:.75;margin:10px 0 0;line-height:1.5">Tes données sont chiffrées de bout en bout et suivent ton compte sur tous tes appareils. Sans compte, tout reste sur cet appareil.</p>
     </div>
     <div id="acctLoggedIn" hidden>
       <div class="settings-row"><div class="sl">Connecté en tant que</div><b id="acctWho" style="font-size:.84rem;word-break:break-all;text-align:right"></b></div>
@@ -425,9 +432,11 @@ async function resolveProvider() {
   return providerCache;
 }
 
-/* ---------------- comptes & synchro : Puter.js ----------------
-   Aucune configuration nécessaire : le compte est créé par l'utilisatrice
-   dans la popup Puter au premier clic sur « Se connecter ». */
+/* ---------------- comptes & synchro : Userbase ----------------
+   Une seule valeur à renseigner : USERBASE_APP_ID (créer un compte admin
+   sur app.userbase.com, créer une app, copier son App ID). Les comptes
+   des utilisatrices sont créés par elles-mêmes dans ASTRA, avec e-mail +
+   mot de passe, et leurs données sont chiffrées de bout en bout. */
 
 const PRESET_CHARACTERS = [
   { id: 'preset-mj', name: 'Maître du Jeu', emoji: '⚔️', color: '#c9a45c', isPreset: true,
@@ -1095,7 +1104,7 @@ async function generate(chat) {
   renderMessages(); renderSidebar();
 }
 
-const ASTRA_VERSION = 'v12 · comptes Puter (zéro config, synchro tous appareils)';
+const ASTRA_VERSION = 'v13 · comptes e-mail (Userbase, chiffré, temps réel)';
 function renderVersionBadge() {
   const el = $('#verBadge');
   if (el) el.textContent = ASTRA_VERSION;
@@ -1426,103 +1435,196 @@ function starTick() {
 }
 
 /* ================================================================
-   COMPTES & SYNCHRONISATION TEMPS RÉEL (Puter.js, zéro configuration)
+   COMPTES & SYNCHRONISATION TEMPS RÉEL (Userbase, e-mail + mot de passe)
    - Sans compte : tout reste local (comme avant)
-   - Avec compte : bouton « Se connecter » → popup Puter sécurisée
-     (compte gratuit e-mail + mot de passe, géré par Puter — rien à
-     configurer, aucune clé). Les données sont rangées dans le KV du
-     compte, clés « astra:{type}:{id}:{updatedAt} ».
-   Fusion par updatedAt (le plus récent gagne), vérification toutes les
-   10 secondes + au retour sur l'onglet. Le PIN reste local.
+   - Avec compte : données chiffrées de bout en bout dans la base
+     « astra » du compte Userbase. Les longs contenus sont découpés
+     en morceaux < 6 Ko (limite Userbase : 10 Ko par item), remontés
+     via un item « m| » (nombre de morceaux + updatedAt).
+   Fusion par updatedAt (le plus récent gagne), temps réel natif via
+   changeHandler. Le PIN reste local.
    ================================================================ */
-const PUTER_JS = 'https://js.puter.com/v2/';
-const cloud = { uid: null, ready: false, known: {}, pollTimer: null };
+const USERBASE_APP_ID = 'REPLACE_ME';
+const UB_DB = 'astra';
+const UB_CHUNK = 6000;
+const cloud = { uid: null, ready: false, ub: null, dbOpen: false, items: [], present: new Set(), known: new Set(), metaN: {}, writing: new Set() };
 
-function loadPuter() {
-  if (window.puter) return Promise.resolve();
+function cloudConfigured() { return USERBASE_APP_ID !== 'REPLACE_ME'; }
+
+function loadUserbase() {
+  if (window.userbase) return Promise.resolve();
   return new Promise((resolve, reject) => {
     const s = document.createElement('script');
-    s.src = PUTER_JS;
+    s.src = 'https://sdk.userbase.com/2/userbase.js';
     s.onload = resolve;
-    s.onerror = () => reject(new Error('Puter injoignable'));
+    s.onerror = () => reject(new Error('Userbase injoignable'));
     document.head.appendChild(s);
   });
 }
 
-async function puterInit() {
+async function ubInit() {
+  if (!cloudConfigured()) return;
   try {
-    await loadPuter();
-    if (window.puter.auth.isSignedIn()) {
-      const u = await window.puter.auth.getUser();
-      startCloudSession(u);
-    }
-  } catch (e) { console.warn('Puter indisponible :', e); }
+    await loadUserbase();
+    cloud.ub = window.userbase;
+    const session = await cloud.ub.init({ appId: USERBASE_APP_ID });
+    if (session && session.user) startCloudSession(session.user);
+  } catch (e) { console.warn('Userbase indisponible :', e); }
 }
 
 function startCloudSession(user) {
   if (cloud.uid === (user && user.username)) return;
   cloud.uid = user ? user.username : null;
   cloud.ready = !!user;
-  cloud.known = {};
   updateAccountUI();
   if (!user) return;
-  toast('Connectée — synchronisation activée ☁️');
-  firstSync();
-  startPolling();
+  toast('Connectée — synchronisation temps réel activée ☁️');
+  openAstraDb();
 }
 
-function kvKey(kind, id, ts) { return 'astra:' + kind + ':' + id + ':' + (ts || 0); }
-function parseKey(k) {
-  const parts = String(k).split(':');
-  if (parts.length < 4 || parts[0] !== 'astra') return null;
-  const ts = Number(parts[parts.length - 1]) || 0;
-  return { kind: parts[1], id: parts.slice(2, -1).join(':'), ts, key: String(k) };
+async function openAstraDb() {
+  try {
+    await cloud.ub.openDatabase({ databaseName: UB_DB, changeHandler: onDbChange });
+    cloud.dbOpen = true;
+    onDbChange(cloud.items);
+    await firstSync();
+  } catch (e) { toast('Synchronisation impossible : ' + (e.message || e), 5000); }
 }
-function keyName(k) { return typeof k === 'string' ? k : (k && k.key) || ''; }
+
+function ubParse(x) { try { return typeof x === 'string' ? JSON.parse(x) : x; } catch (e) { return null; } }
 function splitPath(p) { const i = p.indexOf('/'); return [p.slice(0, i), p.slice(i + 1)]; }
 function arrFor(kind) { return kind === 'chats' ? state.chats : kind === 'characters' ? state.characters : kind === 'personas' ? state.personas : null; }
 
-function putRow(kind, id, data) { return window.puter.kv.set(kvKey(kind, id, data.updatedAt || 0), JSON.stringify(data)); }
+function ubChunkString(str, maxBytes) {
+  const enc = window.TextEncoder ? new TextEncoder() : null;
+  const chunks = [];
+  let buf = [], bytes = 0;
+  for (const ch of str) {
+    const b = enc ? enc.encode(ch).length : ch.length;
+    if (bytes + b > maxBytes && buf.length) { chunks.push(buf.join('')); buf = []; bytes = 0; }
+    buf.push(ch); bytes += b;
+  }
+  if (buf.length) chunks.push(buf.join(''));
+  return chunks;
+}
+function ubPad(n) { return String(n).padStart(4, '0'); }
+function ubChunkId(key, i) { return 'c|' + key + '|' + ubPad(i); }
+function ubMetaId(key) { return 'm|' + key; }
 
-async function cloudPut(kind, id, data) {
-  if (!cloud.ready || !window.puter) return;
+function rebuildRows(items) {
+  const metas = {}, chunkMap = {};
+  for (const it of items) {
+    const parts = String(it.itemId).split('|');
+    if (parts[0] === 'm') {
+      const meta = ubParse(it.item);
+      if (meta) metas[parts.slice(1).join('|')] = meta;
+    } else if (parts[0] === 'c') {
+      const key = parts.slice(1, -1).join('|');
+      (chunkMap[key] = chunkMap[key] || []).push([Number(parts[parts.length - 1]), it.item]);
+    }
+  }
+  const rows = {};
+  for (const key in metas) {
+    const list = (chunkMap[key] || []).slice().sort((a, b) => a[0] - b[0]);
+    if (list.length !== metas[key].n) continue;
+    const data = ubParse(list.map(x => x[1]).join(''));
+    if (data) rows[key] = data;
+  }
+  return { rows, metas };
+}
+
+function onDbChange(items) {
+  cloud.items = items || [];
+  cloud.present = new Set(cloud.items.map(it => String(it.itemId)));
+  const { rows, metas } = rebuildRows(cloud.items);
+  cloud.metaN = {};
+  for (const key in metas) cloud.metaN[key] = metas[key].n || 0;
+  const prev = cloud.known;
+  cloud.known = new Set(Object.keys(rows));
+  if (!cloud.ready || !cloud.dbOpen) return;
+  for (const key of prev) {
+    if (!metas[key] && !cloud.writing.has(key)) removeRemote(key);
+  }
+  for (const key in rows) {
+    const [kind, id] = splitPath(key);
+    const arr = arrFor(kind);
+    if (!arr) continue;
+    const data = rows[key];
+    const loc = kind === 'meta' ? null : arr.find(x => x.id === id);
+    if (kind !== 'meta' && loc && (loc.updatedAt || 0) > (data.updatedAt || 0)) {
+      if (!cloud.writing.has(key)) cloudPut(kind, id, loc);
+      continue;
+    }
+    applyRemote(key, data);
+  }
+}
+
+async function cloudPut(kind, id, dataIn) {
+  if (!cloud.dbOpen || !cloud.ready) return;
+  const key = kind + '/' + id;
+  cloud.writing.add(key);
   try {
-    await putRow(kind, id, data);
-    const key = kvKey(kind, id, data.updatedAt || 0);
-    const old = cloud.known[kind + '/' + id];
-    cloud.known[kind + '/' + id] = key;
-    if (old && old !== key) window.puter.kv.del(old).catch(() => {});
+    const data = JSON.parse(JSON.stringify(dataIn));
+    const json = JSON.stringify(data);
+    const chunks = ubChunkString(json, UB_CHUNK);
+    const oldN = cloud.metaN[key] || 0;
+    for (let i = 0; i < chunks.length; i++) {
+      const itemId = ubChunkId(key, i);
+      await (cloud.present.has(itemId) ? cloud.ub.updateItem : cloud.ub.insertItem)({ databaseName: UB_DB, item: chunks[i], itemId });
+      cloud.present.add(itemId);
+    }
+    for (let i = chunks.length; i < oldN; i++) {
+      const itemId = ubChunkId(key, i);
+      await cloud.ub.deleteItem({ databaseName: UB_DB, itemId }).catch(() => {});
+      cloud.present.delete(itemId);
+    }
+    const metaId = ubMetaId(key);
+    await (cloud.present.has(metaId) ? cloud.ub.updateItem : cloud.ub.insertItem)({ databaseName: UB_DB, item: JSON.stringify({ n: chunks.length, updatedAt: data.updatedAt || 0 }), itemId: metaId });
+    cloud.present.add(metaId);
+    cloud.metaN[key] = chunks.length;
   } catch (e) { console.warn('sync', e); }
+  cloud.writing.delete(key);
 }
 
-function cloudDelete(kind, id) {
-  if (!cloud.ready || !window.puter) return;
-  const ts = Date.now();
-  window.puter.kv.set(kvKey('tomb', kind + '/' + id, ts), '1').catch(() => {});
-  const old = cloud.known[kind + '/' + id];
-  delete cloud.known[kind + '/' + id];
-  if (old) window.puter.kv.del(old).catch(() => {});
+async function cloudDelete(kind, id) {
+  if (!cloud.dbOpen || !cloud.ready) return;
+  const key = kind + '/' + id;
+  const n = cloud.metaN[key] || 0;
+  try {
+    for (let i = 0; i < n; i++) {
+      const itemId = ubChunkId(key, i);
+      await cloud.ub.deleteItem({ databaseName: UB_DB, itemId }).catch(() => {});
+      cloud.present.delete(itemId);
+    }
+    const metaId = ubMetaId(key);
+    await cloud.ub.deleteItem({ databaseName: UB_DB, itemId: metaId }).catch(() => {});
+    cloud.present.delete(metaId);
+  } catch (e) {}
+  delete cloud.metaN[key];
 }
 
-function cloudSaveChat(chat) { if (cloud.ready && window.puter) cloudPut('chats', chat.id, JSON.parse(JSON.stringify(chat))); }
+function cloudSaveChat(chat) { if (cloud.ready && cloud.dbOpen) cloudPut('chats', chat.id, chat); }
 function cloudDeleteChat(id) { cloudDelete('chats', id); }
-function cloudSaveChar(c) { if (cloud.ready && window.puter) cloudPut('characters', c.id, JSON.parse(JSON.stringify(c))); }
+function cloudSaveChar(c) { if (cloud.ready && cloud.dbOpen) cloudPut('characters', c.id, c); }
 function cloudDeleteChar(id) { cloudDelete('characters', id); }
-function cloudSavePersona(p) { if (cloud.ready && window.puter) cloudPut('personas', p.id, JSON.parse(JSON.stringify(p))); }
+function cloudSavePersona(p) { if (cloud.ready && cloud.dbOpen) cloudPut('personas', p.id, p); }
 function cloudDeletePersona(id) { cloudDelete('personas', id); }
 function cloudSaveSettings() {
-  if (!cloud.ready || !window.puter) return;
+  if (!cloud.ready || !cloud.dbOpen) return;
   const s = JSON.parse(JSON.stringify(state.settings));
   delete s.pin;
   s.updatedAt = Date.now();
   cloudPut('meta', 'settings', s);
 }
 async function cloudWipeAll() {
-  if (!cloud.ready || !window.puter) return;
+  if (!cloud.dbOpen || !cloud.ready) return;
   try {
-    const keys = await window.puter.kv.list('astra:');
-    for (const k of (keys || [])) { try { await window.puter.kv.del(keyName(k)); } catch (e) {} }
-    cloud.known = {};
+    for (const it of cloud.items.slice()) {
+      await cloud.ub.deleteItem({ databaseName: UB_DB, itemId: it.itemId }).catch(() => {});
+      cloud.present.delete(String(it.itemId));
+    }
+    cloud.metaN = {};
+    cloud.known = new Set();
   } catch (e) { console.warn('purge cloud', e); }
 }
 
@@ -1540,7 +1642,10 @@ function removeRemote(path) {
   const i = arr.findIndex(c => c.id === id);
   if (i < 0) return;
   arr.splice(i, 1);
-  if (kind === 'chats') renderSidebar(); else renderCharBadge();
+  if (kind === 'chats') {
+    if (state.currentId === id) { state.currentId = null; applyTheme(state.settings.defaultTheme); }
+    renderSidebar(); renderHeader();
+  } else renderCharBadge();
 }
 
 function applyRemote(path, data) {
@@ -1578,65 +1683,14 @@ function applyRemote(path, data) {
   }
 }
 
-let cloudTickBusy = false;
-async function cloudTick() {
-  if (!cloud.ready || !window.puter || cloudTickBusy) return;
-  cloudTickBusy = true;
-  try {
-    const keys = await window.puter.kv.list('astra:');
-    for (const k of (keys || [])) {
-      const p = parseKey(keyName(k));
-      if (!p) continue;
-      if (p.kind === 'tomb') {
-        const [kind, id] = splitPath(p.id);
-        const arr = arrFor(kind);
-        const loc = arr && arr.find(x => x.id === id);
-        if (loc && (loc.updatedAt || 0) < p.ts) removeRemote(p.id);
-        continue;
-      }
-      const arr = arrFor(p.kind);
-      if (!arr) continue;
-      if (p.kind === 'meta') {
-        if ((p.ts || 0) > (state.settings.updatedAt || 0)) {
-          const raw = await window.puter.kv.get(p.key);
-          if (raw) applyRemote('meta/' + p.id, JSON.parse(raw));
-        }
-        continue;
-      }
-      const loc = arr.find(x => x.id === p.id);
-      if (loc && (loc.updatedAt || 0) > p.ts) { cloud.known[p.kind + '/' + p.id] = p.key; await cloudPut(p.kind, p.id, JSON.parse(JSON.stringify(loc))); continue; }
-      if (!loc || (loc.updatedAt || 0) < p.ts) {
-        const raw = await window.puter.kv.get(p.key);
-        if (raw) applyRemote(p.kind + '/' + p.id, JSON.parse(raw));
-      }
-      cloud.known[p.kind + '/' + p.id] = p.key;
-    }
-  } catch (e) { /* réseau : on retentera au prochain tick */ }
-  cloudTickBusy = false;
-}
-
-function startPolling() {
-  stopPolling();
-  cloud.pollTimer = setInterval(cloudTick, 10000);
-  window.addEventListener('focus', cloudTick);
-}
-function stopPolling() {
-  if (cloud.pollTimer) { clearInterval(cloud.pollTimer); cloud.pollTimer = null; }
-  window.removeEventListener('focus', cloudTick);
-}
-
 async function firstSync() {
-  if (!cloud.ready || !window.puter) return;
+  if (!cloud.dbOpen || !cloud.ready) return;
   try {
-    const keys = await window.puter.kv.list('astra:');
-    const items = (keys || []).map(k => parseKey(keyName(k))).filter(Boolean).filter(p => p.kind !== 'tomb');
-    const hasCloud = items.some(p => !(p.kind === 'meta' && p.id === 'settings'));
+    const { rows } = rebuildRows(cloud.items);
+    const hasCloud = Object.keys(rows).some(k => k !== 'meta/settings');
     const hasLocal = state.chats.length > 0 || state.characters.length > 0 || state.personas.length > 0;
     if (!hasLocal) {
-      for (const p of items) {
-        const raw = await window.puter.kv.get(p.key);
-        if (raw) applyRemote(p.kind + '/' + p.id, JSON.parse(raw));
-      }
+      for (const key in rows) applyRemote(key, rows[key]);
       return;
     }
     if (!hasCloud) {
@@ -1651,44 +1705,78 @@ async function firstSync() {
 async function migrateAll(onlyNewer) {
   let n = 0;
   try {
-    const cloudTs = new Map();
-    if (onlyNewer) {
-      const keys = await window.puter.kv.list('astra:');
-      (keys || []).map(k => parseKey(keyName(k))).filter(Boolean).filter(p => p.kind !== 'tomb')
-        .forEach(p => cloudTs.set(p.kind + '/' + p.id, p.ts));
-    }
+    const { rows } = rebuildRows(cloud.items);
+    const jobs = [];
     for (const c of state.chats) {
-      if (onlyNewer && cloudTs.has('chats/' + c.id) && cloudTs.get('chats/' + c.id) >= (c.updatedAt || 0)) continue;
-      await putRow('chats', c.id, JSON.parse(JSON.stringify(c))); n++;
+      const key = 'chats/' + c.id;
+      if (onlyNewer && rows[key] && ((rows[key].updatedAt || 0) >= (c.updatedAt || 0))) continue;
+      jobs.push(['chats', c.id, c]);
     }
     for (const c of state.characters) {
-      if (onlyNewer && cloudTs.has('characters/' + c.id)) continue;
-      await putRow('characters', c.id, JSON.parse(JSON.stringify(c))); n++;
+      if (onlyNewer && rows['characters/' + c.id]) continue;
+      jobs.push(['characters', c.id, c]);
     }
     for (const c of state.personas) {
-      if (onlyNewer && cloudTs.has('personas/' + c.id)) continue;
-      await putRow('personas', c.id, JSON.parse(JSON.stringify(c))); n++;
+      if (onlyNewer && rows['personas/' + c.id]) continue;
+      jobs.push(['personas', c.id, c]);
     }
+    for (const [kind, id, data] of jobs) { await cloudPut(kind, id, data); n++; }
     cloudSaveSettings();
     if (n) toast(n + ' élément(s) envoyé(s) vers votre compte ☁️');
   } catch (e) { toast('Migration impossible : ' + (e.message || e), 5000); }
 }
 
-async function puterSignIn() {
+const UB_ERRS = {
+  UsernameAlreadyExists: 'Ce nom d\u2019utilisateur existe déjà. Connectez-vous.',
+  UsernameInvalid: 'Nom d\u2019utilisateur invalide (3 caractères minimum, sans espaces).',
+  UsernameRequired: 'Renseignez un nom d\u2019utilisateur.',
+  PasswordTooShort: 'Mot de passe trop court.',
+  PasswordInvalid: 'Mot de passe invalide.',
+  PasswordRequired: 'Renseignez un mot de passe.',
+  EmailInvalid: 'Adresse e-mail invalide.',
+  IncorrectUsernameOrPassword: 'Nom d\u2019utilisateur ou mot de passe incorrect.',
+  EmailNotVerified: 'Vérifiez votre adresse e-mail (lien envoyé), puis reconnectez-vous.',
+  UserAuthTimeout: 'Connexion trop lente. Réessayez.'
+};
+
+let acctMode = 'signin';
+function setAcctMode(m) {
+  acctMode = m;
+  $('#tabSignin').classList.toggle('active', m === 'signin');
+  $('#tabSignup').classList.toggle('active', m === 'signup');
+  $('#acctSubmit').textContent = m === 'signin' ? 'Se connecter' : 'Créer mon compte';
+  $('#acctEmailField').hidden = m !== 'signup';
   $('#acctErr').textContent = '';
+}
+async function acctSubmit() {
+  const username = $('#acctUser').value.trim();
+  const pass = $('#acctPass').value;
+  const email = $('#acctEmail').value.trim();
+  $('#acctErr').textContent = '';
+  if (!username || !pass) { $('#acctErr').textContent = 'Renseignez nom d\u2019utilisateur et mot de passe.'; return; }
+  if (acctMode === 'signup' && email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { $('#acctErr').textContent = 'Adresse e-mail invalide.'; return; }
+  $('#acctSubmit').disabled = true;
   try {
-    await loadPuter();
-    await window.puter.auth.signIn();
-    const u = await window.puter.auth.getUser();
-    startCloudSession(u);
+    if (acctMode === 'signup') {
+      const params = { username, password: pass };
+      if (email) params.email = email;
+      const r = await cloud.ub.signUp(params);
+      startCloudSession((r && r.user) || { username });
+    } else {
+      const r = await cloud.ub.signIn({ username, password: pass });
+      startCloudSession((r && r.user) || { username });
+    }
     $('#accountModal').close();
-  } catch (e) { $('#acctErr').textContent = 'Connexion impossible : ' + ((e && e.message) || e); }
+  } catch (e) {
+    $('#acctErr').textContent = UB_ERRS[e && e.name] || (e && e.message) || 'Erreur inconnue.';
+  }
+  $('#acctSubmit').disabled = false;
 }
 
 async function cloudSignOut() {
-  stopPolling();
-  try { await window.puter.auth.signOut(); } catch (e) {}
-  cloud.uid = null; cloud.ready = false; cloud.known = {};
+  try { await cloud.ub.signOut(); } catch (e) {}
+  cloud.uid = null; cloud.ready = false; cloud.dbOpen = false;
+  cloud.known = new Set(); cloud.metaN = {}; cloud.items = []; cloud.present = new Set();
   updateAccountUI();
 }
 
@@ -1698,7 +1786,7 @@ function updateAccountUI() {
   $('#acctLoggedIn').hidden = !logged;
   if (logged) {
     $('#acctWho').textContent = cloud.uid || '';
-    $('#syncStatus').textContent = cloud.ready ? '☁️ temps réel actif' : '⏳ connexion…';
+    $('#syncStatus').textContent = cloud.dbOpen ? '☁️ temps réel actif' : '⏳ connexion…';
   }
 }
 
@@ -1829,15 +1917,22 @@ async function init() {
   $('#unlockBtn').onclick = tryUnlock;
   $('#lockInput').addEventListener('keydown', e => { if (e.key === 'Enter') tryUnlock(); });
 
-  $('#accountBtn').onclick = () => { updateAccountUI(); $('#accountModal').showModal(); };
-  $('#puterSigninBtn').onclick = puterSignIn;
+  $('#accountBtn').onclick = () => {
+    if (!cloudConfigured()) { toast('Comptes non configurés : il manque l\'App ID Userbase dans index.html.', 5000); return; }
+    updateAccountUI();
+    $('#accountModal').showModal();
+  };
+  $('#tabSignin').onclick = () => setAcctMode('signin');
+  $('#tabSignup').onclick = () => setAcctMode('signup');
+  $('#acctSubmit').onclick = acctSubmit;
+  $('#acctPass').addEventListener('keydown', e => { if (e.key === 'Enter') acctSubmit(); });
   $('#logoutBtn').onclick = async () => {
     await cloudSignOut();
     toast('Déconnectée. Données conservées sur cet appareil.');
     $('#accountModal').close();
   };
   $('#migrateBtn').onclick = () => migrateAll(false);
-  puterInit();
+  ubInit();
 }
 init();
 </script>
