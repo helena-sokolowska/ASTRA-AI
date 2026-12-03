@@ -33,18 +33,12 @@ Aucune installation, aucun compte, aucun téléchargement : ouvrez le fichier da
 - Données : IndexedDB (`astra-db`) — conversations, personnages, réglages, code PIN (hashé en SHA-256).
 - Export de sauvegarde complète possible depuis ⚙️ Paramètres.
 
-## Comptes & synchronisation temps réel (Userbase, e-mail + mot de passe)
+## Comptes & synchronisation temps réel (Firebase)
 
 - **Sans compte** : mode local complet (données dans le navigateur).
-- **Avec compte** (Compte) : inscription **e-mail + mot de passe directement dans ASTRA** (nom d’utilisateur au choix, e-mail optionnel pour retrouver son mot de passe). Chats, personnages, personas et réglages suivent le compte sur tous les appareils, en **temps réel**, avec fusion intelligente (la version la plus récente gagne, rien n’est perdu).
-- **Chiffrement de bout en bout** : les données sont chiffrées dans le navigateur avec une clé dérivée du mot de passe ; personne d’autre ne peut les lire. Les longs contenus sont découpés automatiquement en morceaux (limite de 10 Ko par item chez Userbase).
-- Le PIN reste, lui, strictement local à chaque appareil.
-
-### Configuration de l'app (une seule fois, ~2 minutes, par la créatrice)
-
-1. Créer un compte admin sur [app.userbase.com](https://app.userbase.com) (e-mail + mot de passe).
-2. Créer une app (bouton « Add app ») et copier son **App ID**.
-3. Coller l’App ID dans `USERBASE_APP_ID` en haut du script d’`index.html`, commit + push. C’est la seule valeur nécessaire — pas de SQL, pas de règles.
+- **Avec compte** (👤 Compte) : e-mail + mot de passe → vos chats, personnages, personas et réglages sont synchronisés **en temps réel** entre tous vos appareils. Chaque compte ne voit que ses données (règles Firestore strictes).
+- À la première connexion, ASTRA propose de **migrer vos données locales** vers le compte (fusion intelligente : la version la plus récente gagne, rien n'est perdu).
+- Configuration : créer un projet gratuit sur [console.firebase.google.com](https://console.firebase.google.com) (Auth e-mail/mot de passe + Firestore) et renseigner `FIREBASE_CONFIG` dans `index.html`. Le PIN reste, lui, strictement local à chaque appareil.
 
 ## Roleplay à deux personnages
 
