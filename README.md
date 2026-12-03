@@ -33,12 +33,36 @@ Aucune installation, aucun compte, aucun téléchargement : ouvrez le fichier da
 - Données : IndexedDB (`astra-db`) — conversations, personnages, réglages, code PIN (hashé en SHA-256).
 - Export de sauvegarde complète possible depuis ⚙️ Paramètres.
 
-## Comptes & synchronisation temps réel (Firebase)
+## Comptes & synchronisation temps réel (Supabase)
 
 - **Sans compte** : mode local complet (données dans le navigateur).
-- **Avec compte** (👤 Compte) : e-mail + mot de passe → vos chats, personnages, personas et réglages sont synchronisés **en temps réel** entre tous vos appareils. Chaque compte ne voit que ses données (règles Firestore strictes).
+- **Avec compte** (👤 Compte) : e-mail + mot de passe → vos chats, personnages, personas et réglages sont synchronisés **en temps réel** entre tous vos appareils. Chaque compte ne voit que ses données (sécurité RLS Postgres).
 - À la première connexion, ASTRA propose de **migrer vos données locales** vers le compte (fusion intelligente : la version la plus récente gagne, rien n'est perdu).
-- Configuration : créer un projet gratuit sur [console.firebase.google.com](https://console.firebase.google.com) (Auth e-mail/mot de passe + Firestore) et renseigner `FIREBASE_CONFIG` dans `index.html`. Le PIN reste, lui, strictement local à chaque appareil.
+- Le PIN reste, lui, strictement local à chaque appareil.
+
+### Configuration (une seule fois, ~5 minutes)
+
+1. Créer un compte puis un projet gratuit sur [supabase.com](https://supabase.com) (pas de carte bancaire).
+2. Dans le projet : icône **SQL Editor** → **New query** → coller le SQL ci-dessous → **Run** :
+
+   ```sql
+   create table if not exists astra_data (
+     user_id uuid not null references auth.users on delete cascade,
+     path text not null,
+     data jsonb not null,
+     updated_at timestamptz not null default now(),
+     primary key (user_id, path)
+   );
+   alter table astra_data enable row level security;
+   create policy "astra_own_rows" on astra_data
+     for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+   alter publication supabase_realtime add table astra_data;
+   ```
+
+3. **Authentication → Sign In / Providers → Email** : désactiver **« Confirm email »** (sinon il faut confirmer par e-mail à chaque inscription).
+4. **Authentication → URL Configuration → Site URL** : ajouter `https://helena-sokolowska.github.io` (utile pour les liens de réinitialisation de mot de passe).
+5. **Settings → API** : copier **Project URL** et **anon public** → coller les 2 valeurs dans `SUPABASE_CONFIG` en haut du `<script>` d'`index.html`.
+6. Commit + push → déployé automatiquement par GitHub Pages.
 
 ## Roleplay à deux personnages
 
